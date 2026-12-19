@@ -1,0 +1,53 @@
+services:
+  winutils-nginx:
+    image: nginx:alpine
+    container_name: "${STC_NGINX_CONTAINER:-stcwinutils-nginx}"
+    restart: unless-stopped
+    ports:
+      - "${STC_LAN_PORT:-8088}:80"
+    volumes:
+      - ./html:/usr/share/nginx/html:ro
+      - "${STC_TOOLS_DIR:-./data/tools}:/usr/share/nginx/tools:ro"
+      - ./html/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - default
+
+  winutils-nginx-remote:
+    image: nginx:alpine
+    container_name: "${STC_NGINX_REMOTE_CONTAINER:-stcwinutils-nginx-remote}"
+    restart: unless-stopped
+    profiles: ["remote"]
+    ports:
+      - "${STC_REMOTE_PORT:-8089}:80"
+    volumes:
+      - ./stcwinutils-remote:/usr/share/nginx/html:ro
+      - "${STC_TOOLS_DIR:-./data/tools}:/usr/share/nginx/tools:ro"
+      - ./stcwinutils-remote/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - default
+
+  iventoy:
+    image: szabis/iventoy:latest
+    container_name: iventoy
+    restart: unless-stopped
+    profiles: ["iventoy"]
+    privileged: true
+    network_mode: host
+    entrypoint: ["/bin/sh", "/usr/local/bin/iventoy-wait-lan.sh"]
+    environment:
+      - AUTO_START_PXE=true
+      - WAIT_LAN_TIMEOUT=600
+    volumes:
+      - "${STC_IVENTOY_DIR:-./data/iventoy}/iso:/opt/iventoy/iso"
+      - "${STC_IVENTOY_DIR:-./data/iventoy}/data:/opt/iventoy/data"
+      - ./iventoy-wait-lan.sh:/usr/local/bin/iventoy-wait-lan.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --head http://localhost:26000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 600s
+      retries: 3
+
+networks:
+  default:
+    driver: bridge

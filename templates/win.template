@@ -1,0 +1,295 @@
+# Optimized Entrypoint (win) - host-agnostic
+Set-ExecutionPolicy Bypass -Scope Process -Force -ErrorAction SilentlyContinue
+
+# The tool only talks to LAN/Tailscale mirrors.  Windows proxy auto-discovery
+# (WPAD) can otherwise stall the first HTTP request for several seconds.
+[System.Net.WebRequest]::DefaultWebProxy = $null
+
+# The gateway serves /win on port 80.  Probe the asset trees this client can
+# actually reach, with this tree's own mirrors marked preferred so a LAN client
+# does not silently switch to the Tailscale settings tree.
+@@TREE_NOTE@@
+$deployments = @(
+@@DEPLOYMENTS@@
+)
+
+# --- optional startup trace (set STC_TRACE=1) -------------------------------
+$script:WinTracePath = Join-Path (Join-Path $env:TEMP "stcwinutils") "trace.log"
+$script:WinTraceEnabled = ($env:STC_TRACE -and $env:STC_TRACE -notmatch '^(0|false|no)$')
+$script:WinClock = [System.Diagnostics.Stopwatch]::StartNew()
+function Write-WinTrace {
+    param([string]$Stage, [string]$Detail = '')
+    if (-not $script:WinTraceEnabled) { return }
+    $line = "{0:o} stage={1} ms={2} {3}`r`n" -f [DateTime]::UtcNow, $Stage, [int]$script:WinClock.ElapsedMilliseconds, $Detail
+    try { [System.IO.File]::AppendAllText($script:WinTracePath, $line) } catch { }
+}
+if ($script:WinTraceEnabled) {
+    try {
+        New-Item -ItemType Directory -Path (Split-Path -Parent $script:WinTracePath) -Force | Out-Null
+        if ((Test-Path -LiteralPath $script:WinTracePath) -and (Get-Item -LiteralPath $script:WinTracePath).Length -gt 262144) {
+            Remove-Item -LiteralPath $script:WinTracePath -Force
+        }
+    } catch { }
+    Write-WinTrace 'win.entry' "ps=$($PSVersionTable.PSVersion) cores=$([Environment]::ProcessorCount) os=$([Environment]::OSVersion.Version)"
+}
+
+Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue
+
+function New-StcProbeClient {
+    $handler = New-Object System.Net.Http.HttpClientHandler
+    $handler.AutomaticDecompression = [System.Net.DecompressionMethods]::GZip -bor [System.Net.DecompressionMethods]::Deflate
+    # Direct LAN/Tailscale requests: never spend seconds on WPAD discovery.
+    $handler.UseProxy = $false
+    $client = New-Object System.Net.Http.HttpClient($handler)
+    $client.Timeout = [TimeSpan]::FromSeconds(3)
+    return $client
+}
+
+# Returns the first mirror that answered, in completion order, then gives a
+# still-pending LAN mirror a short grace window so a LAN PC does not silently
+# switch to the Tailscale settings tree (different SmbHost).
+function Get-StcProbeWinner {
+    param(
+        [Parameter(Mandatory)] [object[]]$Probes,
+        [int[]]$Preferred = @(),
+        [int]$TimeoutMs = 3000,
+        [int]$GraceMs = 300
+    )
+
+    $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
+    $remaining = New-Object System.Collections.ArrayList
+    for ($i = 0; $i -lt $Probes.Count; $i++) { [void]$remaining.Add($i) }
+
+    $winnerIndex = -1
+    while ($remaining.Count -gt 0) {
+        $ms = [int][Math]::Max(0, ($deadline - [DateTime]::UtcNow).TotalMilliseconds)
+        if ($ms -le 0) { break }
+
+        $tasks = New-Object 'System.Threading.Tasks.Task[]' $remaining.Count
+        for ($j = 0; $j -lt $remaining.Count; $j++) {
+            $tasks[$j] = $Probes[$remaining[$j]].Task
+        }
+
+        $local = [System.Threading.Tasks.Task]::WaitAny($tasks, $ms)
+        if ($local -lt 0) { break }
+
+        $index = [int]$remaining[$local]
+        if ($Probes[$index].Task.Status -eq [System.Threading.Tasks.TaskStatus]::RanToCompletion) {
+            $winnerIndex = $index
+            break
+        }
+        $remaining.RemoveAt($local)
+    }
+
+    if ($winnerIndex -lt 0) { return $null }
+
+    if ($Preferred -notcontains $winnerIndex) {
+        $graceDeadline = [DateTime]::UtcNow.AddMilliseconds($GraceMs)
+        foreach ($preferredIndex in $Preferred) {
+            if ($preferredIndex -eq $winnerIndex) { return $Probes[$winnerIndex] }
+            $preferredTask = $Probes[$preferredIndex].Task
+            if ($preferredTask.Status -eq [System.Threading.Tasks.TaskStatus]::RanToCompletion) {
+                return $Probes[$preferredIndex]
+            }
+            if ($preferredTask.IsCompleted) { continue }
+
+            $ms = [int][Math]::Max(0, ($graceDeadline - [DateTime]::UtcNow).TotalMilliseconds)
+            if ($ms -le 0) { break }
+            try {
+                if ($preferredTask.Wait($ms) -and $preferredTask.Status -eq [System.Threading.Tasks.TaskStatus]::RanToCompletion) {
+                    return $Probes[$preferredIndex]
+                }
+            } catch { }
+        }
+    }
+
+    return $Probes[$winnerIndex]
+}
+
+function Read-StcBootstrapCache {
+    param([string]$Path, [object[]]$Deployments, [int]$MaxAgeMinutes = 1440)
+
+    if (-not (Test-Path -LiteralPath $Path)) { return $null }
+    try {
+        $data = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+        $checkedAt = [DateTimeOffset]::Parse([string]$data.CheckedAtUtc).UtcDateTime
+        $ageMinutes = ([DateTime]::UtcNow - $checkedAt).TotalMinutes
+        # The cached mirror is revalidated on every launch, so the TTL only has
+        # to catch a genuinely moved repository.  A short TTL forced a full
+        # five-way probe after every reboot, which is where the cold cost lived.
+        if ($ageMinutes -lt 0 -or $ageMinutes -gt $MaxAgeMinutes) { return $null }
+        foreach ($deployment in $Deployments) {
+            if ($deployment.Base -eq [string]$data.Base) {
+                return [pscustomobject]@{ Base = $deployment.Base; Fallback = $deployment.Fallback }
+            }
+        }
+    } catch { }
+    return $null
+}
+
+function Write-StcBootstrapCache {
+    param([string]$Path, [string]$Base, [string]$Fallback)
+
+    try {
+        $parent = Split-Path -Parent $Path
+        if ($parent) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+        $payload = [pscustomobject]@{
+            Base         = $Base
+            Fallback     = $Fallback
+            CheckedAtUtc = [DateTime]::UtcNow.ToString('o')
+        } | ConvertTo-Json
+        $temp = "$Path.new"
+        [System.IO.File]::WriteAllText($temp, $payload)
+        Move-Item -LiteralPath $temp -Destination $Path -Force
+    } catch { }
+}
+
+# A probe body is only usable when it is the whole launcher, not a truncated
+# response.  One helper keeps the fast path and the sequential fallback honest.
+function Test-StcLauncherBody {
+    param([string]$Body)
+    if ([string]::IsNullOrWhiteSpace($Body)) { return $false }
+    return [bool]($Body -match 'Start-Process\s+-FilePath\s+"powershell\.exe"\s+-ArgumentList\s+"-NoProfile\s+-WindowStyle\s+Hidden')
+}
+
+$cachePath = Join-Path (Join-Path $env:TEMP "stcwinutils") "bootstrap.json"
+$cached = Read-StcBootstrapCache -Path $cachePath -Deployments $deployments
+$selected = $null
+$launcher = $null
+$client = $null
+
+try {
+    $client = New-StcProbeClient
+
+    # Fast path: the mirror that worked recently, validated in parallel with
+    # its paired fallback.  A dead cached base costs at most 600 ms before the
+    # full race takes over, instead of a serial 1.5 s wait plus a new probe.
+    if ($cached) {
+        Write-WinTrace 'win.cache' "hit base=$($cached.Base)"
+        $cachedProbes = @(
+            [pscustomobject]@{
+                Base     = $cached.Base
+                Fallback = $cached.Fallback
+                Task     = $client.GetStringAsync("$($cached.Base)/launcher.ps1")
+            },
+            [pscustomobject]@{
+                Base     = $cached.Fallback
+                Fallback = $cached.Base
+                Task     = $client.GetStringAsync("$($cached.Fallback)/launcher.ps1")
+            }
+        )
+        $selected = Get-StcProbeWinner -Probes $cachedProbes -Preferred @(0) -TimeoutMs 600 -GraceMs 250
+        if ($selected) {
+            Write-WinTrace 'win.cache' "valid base=$($selected.Base)"
+        } else {
+            Write-WinTrace 'win.cache' "dead base=$($cached.Base)"
+        }
+    } else {
+        Write-WinTrace 'win.cache' 'miss'
+    }
+
+    if (-not $selected) {
+        $probes = @()
+        foreach ($deployment in $deployments) {
+            $task = $client.GetStringAsync("$($deployment.Base)/launcher.ps1")
+            $probes += [pscustomobject]@{
+                Base     = $deployment.Base
+                Fallback = $deployment.Fallback
+                Task     = $task
+            }
+        }
+
+        $preferred = @()
+        for ($i = 0; $i -lt $deployments.Count; $i++) {
+            if ($deployments[$i].Preferred) { $preferred += $i }
+        }
+
+        $selected = Get-StcProbeWinner -Probes $probes -Preferred $preferred -TimeoutMs 3000 -GraceMs 300
+        if ($selected) {
+            Write-WinTrace 'win.probe' "winner=$($selected.Base)"
+        } else {
+            Write-WinTrace 'win.probe' 'no-winner'
+        }
+    }
+
+    # Read the winning body before the finally block cancels/disposes the
+    # client.  Reading after disposal can race a still-completing task and
+    # leave $launcher empty even though the probe succeeded.
+    if ($selected) {
+        try { $launcher = [string]$selected.Task.Result } catch { $launcher = $null }
+        Write-WinTrace 'win.result' "chars=$($launcher.Length)"
+    }
+} catch {
+    Write-WinTrace 'win.probe.error' "$_"
+} finally {
+    if ($client) {
+        try { $client.CancelPendingRequests(); $client.Dispose() } catch { }
+    }
+}
+
+# A successful probe should carry the whole launcher.  A truncated body (for
+# example a connection cancelled mid-download) is worse than no body: reject
+# it and let the sequential fallback fetch the file again.
+if ($selected -and -not (Test-StcLauncherBody $launcher)) {
+    Write-WinTrace 'win.result' "incomplete chars=$($launcher.Length)"
+    $launcher = $null
+}
+
+# Emergency path: no probe winner, or a winner whose body was unavailable or
+# incomplete. Fall back to the original sequential Invoke-WebRequest behaviour;
+# the bootstrap must not die. Every body is validated so a truncated 200
+# response cannot reach Invoke-Expression.
+if (-not (Test-StcLauncherBody $launcher)) {
+    Write-WinTrace 'win.fallback' 'sequential'
+    Write-Host "[WARN] Fast mirror probe failed; retrying the mirrors..." -ForegroundColor Yellow
+    foreach ($deployment in $deployments) {
+        try {
+            $body = [string](Invoke-WebRequest -Uri "$($deployment.Base)/launcher.ps1" -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop).Content
+            if (-not (Test-StcLauncherBody $body)) {
+                Write-WinTrace 'win.fallback.skip' "incomplete base=$($deployment.Base) chars=$($body.Length)"
+                continue
+            }
+            $selected = [pscustomobject]@{ Base = $deployment.Base; Fallback = $deployment.Fallback }
+            $launcher = $body
+            break
+        } catch { }
+    }
+}
+
+if (-not $selected -or -not (Test-StcLauncherBody $launcher)) {
+    Write-WinTrace 'win.error' 'no-repository'
+    Write-Host "[ERROR] No STC WinUtil repository is reachable from this PC." -ForegroundColor Red
+    Write-Host "        Tried: $((@($deployments.Base)) -join ', ')" -ForegroundColor DarkGray
+    return
+}
+
+$base = $selected.Base
+$fallbackBase = $selected.Fallback
+$env:STC_BASE_URL = $base
+$env:STC_FALLBACK_BASE_URL = $fallbackBase
+
+Write-StcBootstrapCache -Path $cachePath -Base $base -Fallback $fallbackBase
+
+# Hand the exact launcher body to the elevated relaunch.  Without this the
+# second process downloads launcher.ps1 again and parses it through iex.
+$launcherPath = Join-Path (Join-Path $env:TEMP "stcwinutils") "launcher.run.ps1"
+$env:STC_LAUNCHER_PATH = $null
+try {
+    $launcherDir = Split-Path -Parent $launcherPath
+    if ($launcherDir) { New-Item -ItemType Directory -Path $launcherDir -Force | Out-Null }
+    [System.IO.File]::WriteAllText($launcherPath, $launcher)
+    $env:STC_LAUNCHER_PATH = $launcherPath
+    Write-WinTrace 'win.launcher-file' "path=$launcherPath chars=$($launcher.Length)"
+} catch {
+    Write-WinTrace 'win.launcher-file.error' "$_"
+}
+
+Write-Host "[INFO] Launching STC WinUtil UI via $base..." -ForegroundColor Green
+Write-WinTrace 'win.iex' "base=$base launcher-chars=$($launcher.Length)"
+# Reuse the winning probe response instead of downloading launcher.ps1 again.
+if ([string]::IsNullOrWhiteSpace($launcher)) {
+    Write-WinTrace 'win.error' 'empty-launcher'
+    Write-Host "[ERROR] The launcher script is empty. Check the repository." -ForegroundColor Red
+    return
+}
+$launcher | Invoke-Expression

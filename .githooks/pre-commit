@@ -1,0 +1,8 @@
+#!/bin/sh
+# Reject deployment-specific values before they enter the repository.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$ROOT"
+
+python3 tools/leak_scan.py --staged

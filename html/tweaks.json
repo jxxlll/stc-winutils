@@ -1,0 +1,764 @@
+﻿[
+  {
+    "Id": "UltimatePowerPlan",
+    "Name": "Ultimate Performance Power Plan",
+    "Description": "Unlocks and activates the Ultimate Performance power scheme (best on desktops; laptops may run hotter).",
+    "Category": "Performance",
+    "RequiresAdmin": true,
+    "PowerPlan": "Ultimate",
+    "UndoScript": [
+      "powercfg /setactive SCHEME_BALANCED; if ($LASTEXITCODE -ne 0) { throw \"Could not switch back to the Balanced power plan.\" }"
+    ]
+  },
+  {
+    "Id": "VisualEffectsPerformance",
+    "Name": "Visual Effects: Best Performance",
+    "Description": "Turns off window animations, shadows, Aero Peek and menu delays. Makes the desktop feel faster on older hardware.",
+    "Category": "Performance",
+    "RequiresAdmin": false,
+    "RestartExplorer": true,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Control Panel\\Desktop",
+        "Name": "DragFullWindows",
+        "Value": "0",
+        "Type": "String"
+      },
+      {
+        "Path": "HKCU:\\Control Panel\\Desktop",
+        "Name": "MenuShowDelay",
+        "Value": "0",
+        "Type": "String"
+      },
+      {
+        "Path": "HKCU:\\Control Panel\\Desktop\\WindowMetrics",
+        "Name": "MinAnimate",
+        "Value": "0",
+        "Type": "String"
+      },
+      {
+        "Path": "HKCU:\\Control Panel\\Keyboard",
+        "Name": "KeyboardDelay",
+        "Value": "0",
+        "Type": "String"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "ListviewAlphaSelect",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "ListviewShadow",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "TaskbarAnimations",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects",
+        "Name": "VisualFXSetting",
+        "Value": 3,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\DWM",
+        "Name": "EnableAeroPeek",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Control Panel\\Desktop",
+        "Name": "UserPreferencesMask",
+        "Value": [
+          144,
+          18,
+          3,
+          128,
+          16,
+          0,
+          0,
+          0
+        ],
+        "Type": "Binary"
+      }
+    ]
+  },
+  {
+    "Id": "Win32PrioritySeparation",
+    "Name": "Prioritise Foreground Applications",
+    "Description": "Gives the active window a larger CPU time slice (Win32PrioritySeparation = 38), which improves desktop responsiveness.",
+    "Category": "Performance",
+    "RequiresAdmin": true,
+    "Registry": [
+      {
+        "Path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl",
+        "Name": "Win32PrioritySeparation",
+        "Value": 38,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableStartupDelay",
+    "Name": "Remove Startup App Delay",
+    "Description": "Removes the built-in 10 second delay before Windows starts login programs, so the desktop is usable sooner.",
+    "Category": "Performance",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize",
+        "Name": "StartupDelayInMSec",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableBackgroundApps",
+    "Name": "Stop Store Apps in Background",
+    "Description": "Prevents Microsoft Store apps from running in the background and using CPU, disk and battery.",
+    "Category": "Performance",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications",
+        "Name": "GlobalUserDisabled",
+        "Value": 1,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableDeliveryOptimization",
+    "Name": "Delivery Optimization: Off",
+    "Description": "Stops Windows from uploading update pieces to other PCs, freeing upload bandwidth during updates.",
+    "Category": "Performance",
+    "RequiresAdmin": true,
+    "Registry": [
+      {
+        "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization",
+        "Name": "DODownloadMode",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableNetworkThrottling",
+    "Name": "Disable Network Throttling",
+    "Description": "Removes the multimedia network throttle that can add latency during games and calls.",
+    "Category": "Performance",
+    "RequiresAdmin": true,
+    "Registry": [
+      {
+        "Path": "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile",
+        "Name": "NetworkThrottlingIndex",
+        "Value": 4294967295,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableTelemetryPolicy",
+    "Name": "Telemetry: Lowest Allowed Level",
+    "Description": "Sets diagnostic data to 0 (Security/Off). Windows Home and Pro may still send the minimum required data.",
+    "Category": "Privacy",
+    "RequiresAdmin": true,
+    "Registry": [
+      {
+        "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+        "Name": "AllowTelemetry",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableDiagTrack",
+    "Name": "Disable Telemetry Service",
+    "Description": "Stops and disables the Connected User Experiences and Telemetry (DiagTrack) service.",
+    "Category": "Privacy",
+    "RequiresAdmin": true,
+    "Services": [
+      {
+        "Name": "DiagTrack",
+        "StartupType": "Disabled",
+        "Stop": true
+      }
+    ]
+  },
+  {
+    "Id": "DisableAdvertisingID",
+    "Name": "Disable Advertising ID",
+    "Description": "Stops apps from using a per-user advertising identifier and blocks the advertising ID policy.",
+    "Category": "Privacy",
+    "RequiresAdmin": true,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo",
+        "Name": "Enabled",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo",
+        "Name": "DisabledByGroupPolicy",
+        "Value": 1,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableActivityHistory",
+    "Name": "Disable Activity History",
+    "Description": "Stops Windows from collecting, publishing and uploading the list of apps and files you open.",
+    "Category": "Privacy",
+    "RequiresAdmin": true,
+    "Registry": [
+      {
+        "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+        "Name": "EnableActivityFeed",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+        "Name": "PublishUserActivities",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+        "Name": "UploadUserActivities",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableFeedback",
+    "Name": "Disable Feedback Requests",
+    "Description": "Stops Windows from asking for feedback and from sending feedback data.",
+    "Category": "Privacy",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Siuf\\Rules",
+        "Name": "NumberOfSIUFInPeriod",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Feedback",
+        "Name": "DoNotShowFeedbackNotifications",
+        "Value": 1,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableTailoredExperiences",
+    "Name": "Disable Tailored Experiences",
+    "Description": "Stops Windows from using diagnostic data to show personalised tips, ads and suggestions.",
+    "Category": "Privacy",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy",
+        "Name": "TailoredExperiencesWithDiagnosticDataEnabled",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableTelemetryTasks",
+    "Name": "Disable Telemetry Scheduled Tasks",
+    "Description": "Disables the Compatibility Appraiser, CEIP Consolidator, disk diagnostic and feedback scheduled tasks.",
+    "Category": "Privacy",
+    "RequiresAdmin": true,
+    "Script": [
+      "$tasks = @('\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser','\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater','\\Microsoft\\Windows\\Autochk\\Proxy','\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator','\\Microsoft\\Windows\\DiskDiagnostic\\Microsoft-Windows-DiskDiagnosticDataCollector','\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient','\\Microsoft\\Windows\\Feedback\\Siuf\\DmClientOnScenarioDownload'); foreach ($t in $tasks) { $i = $t.LastIndexOf('\\'); if ($i -lt 1) { continue }; $path = $t.Substring(0, $i + 1); $name = $t.Substring($i + 1); try { Disable-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction Stop | Out-Null } catch { } }"
+    ],
+    "UndoScript": [
+      "$tasks = @('\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser','\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater','\\Microsoft\\Windows\\Autochk\\Proxy','\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator','\\Microsoft\\Windows\\DiskDiagnostic\\Microsoft-Windows-DiskDiagnosticDataCollector','\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient','\\Microsoft\\Windows\\Feedback\\Siuf\\DmClientOnScenarioDownload'); foreach ($t in $tasks) { $i = $t.LastIndexOf('\\'); if ($i -lt 1) { continue }; $path = $t.Substring(0, $i + 1); $name = $t.Substring($i + 1); try { Enable-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction Stop | Out-Null } catch { } }"
+    ]
+  },
+  {
+    "Id": "DisableBingSearch",
+    "Name": "Disable Start Menu Web Search",
+    "Description": "Stops web/Bing suggestions in the Start menu search box.",
+    "Category": "Debloat & UI",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer",
+        "Name": "DisableSearchBoxSuggestions",
+        "Value": 1,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+        "Name": "BingSearchEnabled",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+        "Name": "CortanaConsent",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableConsumerFeatures",
+    "Name": "Disable Consumer Features",
+    "Description": "Stops automatic app installs, suggested apps and promotional Store content.",
+    "Category": "Debloat & UI",
+    "RequiresAdmin": true,
+    "Registry": [
+      {
+        "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+        "Name": "DisableWindowsConsumerFeatures",
+        "Value": 1,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "Name": "SilentInstalledAppsEnabled",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "Name": "SystemPaneSuggestionsEnabled",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "Name": "PreInstalledAppsEnabled",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "Name": "OemPreInstalledAppsEnabled",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableWidgets",
+    "Name": "Hide Widgets Button",
+    "Description": "Hides the Widgets (news and interests) button on the Windows 11 taskbar.",
+    "Category": "Debloat & UI",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "TaskbarDa",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableChat",
+    "Name": "Hide Chat / Teams Button",
+    "Description": "Hides the Chat (consumer Teams) button on the Windows 11 taskbar.",
+    "Category": "Debloat & UI",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "TaskbarMn",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableCopilot",
+    "Name": "Disable Windows Copilot",
+    "Description": "Turns off the Copilot integration and hides its taskbar button for the current user.",
+    "Category": "Debloat & UI",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+        "Name": "TurnOffWindowsCopilot",
+        "Value": 1,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "ShowCopilotButton",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableRecall",
+    "Name": "Disable Windows Recall",
+    "Description": "Stops Recall from taking snapshots of your screen on supported Windows 11 PCs.",
+    "Category": "Debloat & UI",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsAI",
+        "Name": "DisableAIDataAnalysis",
+        "Value": 1,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "HideCortanaButton",
+    "Name": "Hide Cortana Button",
+    "Description": "Hides the Cortana button on the taskbar (Windows 10).",
+    "Category": "Debloat & UI",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "ShowCortanaButton",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableCortanaPolicy",
+    "Name": "Disable Cortana Policy",
+    "Description": "Disables Cortana through the Windows Search policy.",
+    "Category": "Debloat & UI",
+    "RequiresAdmin": true,
+    "Registry": [
+      {
+        "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+        "Name": "AllowCortana",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableTips",
+    "Name": "Disable Windows Tips",
+    "Description": "Turns off Windows tips, tricks and soft-landing suggestions.",
+    "Category": "Debloat & UI",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "Name": "SoftLandingEnabled",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "Name": "SubscribedContent-338389Enabled",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableSuggestedContent",
+    "Name": "Disable Suggested Content",
+    "Description": "Stops Start menu and Settings from showing suggested apps, tips and promotional cards.",
+    "Category": "Debloat & UI",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "Name": "SubscribedContent-338388Enabled",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "Name": "SubscribedContent-338393Enabled",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "Name": "SubscribedContent-353694Enabled",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "Name": "SubscribedContent-353696Enabled",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "Name": "SubscribedContent-310093Enabled",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "ShowFileExtensions",
+    "Name": "Show File Extensions",
+    "Description": "Displays known file extensions in File Explorer (e.g. .exe, .pdf).",
+    "Category": "Explorer",
+    "RequiresAdmin": false,
+    "RestartExplorer": true,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "HideFileExt",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "ShowHiddenFiles",
+    "Name": "Show Hidden Files",
+    "Description": "Shows files and folders marked as hidden in File Explorer.",
+    "Category": "Explorer",
+    "RequiresAdmin": false,
+    "RestartExplorer": true,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "Hidden",
+        "Value": 1,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "SetExplorerThisPC",
+    "Name": "Open Explorer at This PC",
+    "Description": "Makes File Explorer open at This PC instead of Quick Access.",
+    "Category": "Explorer",
+    "RequiresAdmin": false,
+    "RestartExplorer": true,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "LaunchTo",
+        "Value": 1,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableRecentDocs",
+    "Name": "Disable Recent Files",
+    "Description": "Stops File Explorer from tracking and showing recently opened files.",
+    "Category": "Explorer",
+    "RequiresAdmin": false,
+    "RestartExplorer": true,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "Start_TrackDocs",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableRecentApps",
+    "Name": "Disable Recent Apps",
+    "Description": "Stops File Explorer from tracking recently used programs.",
+    "Category": "Explorer",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "Start_TrackProgs",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "EnableLongPaths",
+    "Name": "Enable Long File Paths",
+    "Description": "Allows file paths longer than 260 characters on Windows 10 and 11.",
+    "Category": "Explorer",
+    "RequiresAdmin": true,
+    "Registry": [
+      {
+        "Path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+        "Name": "LongPathsEnabled",
+        "Value": 1,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableSyncProviderNotifications",
+    "Name": "Disable Sync Provider Ads",
+    "Description": "Stops OneDrive and other sync providers from showing promotional notifications in Explorer.",
+    "Category": "Explorer",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "ShowSyncProviderNotifications",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableAeroShake",
+    "Name": "Disable Aero Shake",
+    "Description": "Stops shaking a window from minimising every other window.",
+    "Category": "Explorer",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "Name": "DisallowShaking",
+        "Value": 1,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableGameDVR",
+    "Name": "Disable Game DVR Recording",
+    "Description": "Turns off background game recording, which costs CPU/GPU time during gameplay.",
+    "Category": "Gaming",
+    "RequiresAdmin": true,
+    "Registry": [
+      {
+        "Path": "HKCU:\\System\\GameConfigStore",
+        "Name": "GameDVR_Enabled",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+        "Name": "AppCaptureEnabled",
+        "Value": 0,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR",
+        "Name": "AllowGameDVR",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "EnableGameMode",
+    "Name": "Enable Game Mode",
+    "Description": "Lets Windows prioritise the game in the foreground and suppress background work.",
+    "Category": "Gaming",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\GameBar",
+        "Name": "AutoGameModeEnabled",
+        "Value": 1,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKCU:\\Software\\Microsoft\\GameBar",
+        "Name": "AllowAutoGameMode",
+        "Value": 1,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableMouseAcceleration",
+    "Name": "Disable Mouse Acceleration",
+    "Description": "Turns off Windows pointer acceleration for consistent, predictable aiming.",
+    "Category": "Gaming",
+    "RequiresAdmin": false,
+    "Registry": [
+      {
+        "Path": "HKCU:\\Control Panel\\Mouse",
+        "Name": "MouseSpeed",
+        "Value": "0",
+        "Type": "String"
+      },
+      {
+        "Path": "HKCU:\\Control Panel\\Mouse",
+        "Name": "MouseThreshold1",
+        "Value": "0",
+        "Type": "String"
+      },
+      {
+        "Path": "HKCU:\\Control Panel\\Mouse",
+        "Name": "MouseThreshold2",
+        "Value": "0",
+        "Type": "String"
+      }
+    ]
+  },
+  {
+    "Id": "DisableSearchIndexing",
+    "Name": "Disable Search Indexing",
+    "Description": "Stops the Windows Search service to cut background disk activity, mainly useful on mechanical drives. Start menu file searches become slower.",
+    "Category": "Advanced",
+    "RequiresAdmin": true,
+    "Services": [
+      {
+        "Name": "WSearch",
+        "StartupType": "Disabled",
+        "Stop": true
+      }
+    ]
+  },
+  {
+    "Id": "DisableWindowsErrorReporting",
+    "Name": "Disable Windows Error Reporting",
+    "Description": "Stops crash reports from being collected and uploaded in the background.",
+    "Category": "Advanced",
+    "RequiresAdmin": true,
+    "Registry": [
+      {
+        "Path": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting",
+        "Name": "Disabled",
+        "Value": 1,
+        "Type": "DWord"
+      },
+      {
+        "Path": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting",
+        "Name": "DontSendAdditionalData",
+        "Value": 1,
+        "Type": "DWord"
+      }
+    ]
+  },
+  {
+    "Id": "DisableSmartAppControl",
+    "Name": "Disable Smart App Control",
+    "Description": "Turns Smart App Control off. This is one-way: Windows cannot turn it back on without a reset or reinstall. Restart Windows afterwards. Use only on shop PCs that must run unsigned tools.",
+    "Category": "Security",
+    "RequiresAdmin": true,
+    "Registry": [
+      {
+        "Path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\CI\\Policy",
+        "Name": "VerifiedAndReputablePolicyState",
+        "Value": 0,
+        "Type": "DWord"
+      }
+    ]
+  }
+]

@@ -1,0 +1,54 @@
+{
+  "basic": [
+    "Google Chrome",
+    "WinRAR",
+    "Adobe Acrobat Reader",
+    "VLC Media Player",
+    "Visual C++ 2015-2022 64-bit",
+    "Visual C++ 2015-2022 32-bit"
+  ],
+  "gaming": [
+    "Google Chrome",
+    "WinRAR",
+    "Adobe Acrobat Reader",
+    "VLC Media Player",
+    "Visual C++ 2015-2022 64-bit",
+    "Visual C++ 2015-2022 32-bit",
+    "7-Zip",
+    "Steam",
+    "Discord",
+    "MSI Afterburner"
+  ],
+  "creator": [
+    "Google Chrome",
+    "WinRAR",
+    "Adobe Acrobat Reader",
+    "VLC Media Player",
+    "Visual C++ 2015-2022 64-bit",
+    "Visual C++ 2015-2022 32-bit",
+    "7-Zip",
+    "OBS Studio",
+    "Handbrake",
+    "K-Lite Codec Standard",
+    "Audacity"
+  ],
+  "minimal": [
+    "Google Chrome",
+    "7-Zip",
+    "VLC Media Player",
+    "Adobe Acrobat Reader"
+  ],
+  "medium": [
+    "Google Chrome",
+    "Mozilla Firefox",
+    "7-Zip",
+    "WinRAR",
+    "VLC Media Player",
+    "Adobe Acrobat Reader",
+    "Zoom",
+    "Discord",
+    "Telegram",
+    "Notepad++",
+    "PowerToys"
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "_comment": "Winget package IDs that should also be mirrored into the local repo at <apps-root>. All other CTT apps stay catalog-only and install through winget. Existing WinUtils apps keep their hand-tuned installers automatically.",
+  "cache": [
+    "CPUID.CPU-Z",
+    "REALiX.HWiNFO",
+    "CPUID.HWMonitor",
+    "CrystalDewWorld.CrystalDiskInfo",
+    "CrystalDewWorld.CrystalDiskMark",
+    "Wagnardsoft.DisplayDriverUninstaller",
+    "Guru3D.Afterburner",
+    "Maxon.CinebenchR23",
+    "voidtools.Everything",
+    "WiresharkFoundation.Wireshark",
+    "Insecure.Nmap",
+    "angryziber.AngryIPScanner",
+    "AnyDesk.AnyDesk",
+    "TeamViewer.TeamViewer",
+    "Tailscale.Tailscale",
+    "IrfanSkiljan.IrfanView",
+    "DuongDieuPhap.ImageGlass",
+    "CodecGuide.K-LiteCodecPack.Standard",
+    "Audacity.Audacity",
+    "clsid2.mpc-hc",
+    "M2Team.NanaZip",
+    "Klocman.BulkCrapUninstaller",
+    "FilesCommunity.Files",
+    "LocalSend.LocalSend",
+    "Jellyfin.JellyfinMediaPlayer",
+    "XBMCFoundation.Kodi",
+    "Nextcloud.NextcloudDesktop",
+    "Element.Element",
+    "GitHub.GitHubDesktop",
+    "Microsoft.Sysinternals.Autoruns",
+    "Microsoft.Sysinternals.RDCMan",
+    "Microsoft.DotNet.DesktopRuntime.8",
+    "Microsoft.DotNet.DesktopRuntime.10",
+    "ElectronicArts.EADesktop",
+    "Foxit.FoxitReader",
+    "Cyanfish.NAPS2",
+    "Joplin.Joplin"
+  ],
+  "overrides": {
+    "TechPowerUp.GPU-Z": {
+      "File": "GPU-Z.exe"
+    },
+    "Rufus.Rufus": {
+      "Wait": false
+    },
+    "CodecGuide.K-LiteCodecPack.Standard": {
+      "Verify": {
+        "Signature": "none"
+      }
+    },
+    "clsid2.mpc-hc": {
+      "Verify": {
+        "Signature": "none"
+      }
+    },
+    "Klocman.BulkCrapUninstaller": {
+      "Verify": {
+        "Signature": "none"
+      }
+    },
+    "REALiX.HWiNFO": {
+      "Latest": {
+        "Kind": "hwinfo"
+      }
+    },
+    "angryziber.AngryIPScanner": {
+      "Verify": {
+        "Signature": "none"
+      }
+    },
+    "Jellyfin.JellyfinMediaPlayer": {
+      "Verify": {
+        "Signature": "none"
+      }
+    },
+    "XBMCFoundation.Kodi": {
+      "Verify": {
+        "Signature": "none"
+      }
+    }
+  }
+}

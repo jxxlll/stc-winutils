@@ -1,0 +1,40 @@
+name: verify
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Configure a disposable deployment
+        run: |
+          cp .env.example .env
+          sed -i "s|^STC_BASE_DIR=.*|STC_BASE_DIR=$PWD|" .env
+          sed -i "s|^STC_DATA_DIR=.*|STC_DATA_DIR=$PWD/data|" .env
+          sed -i "s|^STC_TOOLS_DIR=.*|STC_TOOLS_DIR=$PWD/data/tools|" .env
+          sed -i "s|^STC_APPS_ROOT=.*|STC_APPS_ROOT=$PWD/data/tools/Apps|" .env
+          sed -i "s|^STC_STAGING_ROOT=.*|STC_STAGING_ROOT=$PWD/data/staging|" .env
+          sed -i "s|^STC_BACKUP_ROOT=.*|STC_BACKUP_ROOT=$PWD/data/backups/apps|" .env
+          sed -i "s|^STC_IVENTOY_DIR=.*|STC_IVENTOY_DIR=$PWD/data/iventoy|" .env
+          sed -i "s|^STC_OFFICE_OUT_DIR=.*|STC_OFFICE_OUT_DIR=$PWD/data/tools/Apps/Documents|" .env
+          sed -i "s|^STC_SAMBA_BACKUP_DIR=.*|STC_SAMBA_BACKUP_DIR=\"$PWD/data/BACKUP DATA\"|" .env
+          python3 tools/render_config.py
+
+      - name: Leak scan
+        run: python3 tools/leak_scan.py
+
+      - name: Offline verification
+        run: python3 .opencode/skills/stc-verify/scripts/verify.py --offline --all --level 2
+
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -v

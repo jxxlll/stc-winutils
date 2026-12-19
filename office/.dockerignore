@@ -1,0 +1,5 @@
+# Keep the build context tiny: the Office cache and staging tree live beside
+# these Dockerfiles but must never be sent to the Docker daemon.
+*
+!Dockerfile.odt
+!Dockerfile.iso

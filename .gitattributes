@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.ps1 text eol=lf
+*.xaml text eol=lf
+*.json text eol=lf
+*.pem -diff -text
+*.crt -diff -text
+html/Assets/BANNER.txt -diff
+stcwinutils-remote/Assets/BANNER.txt -diff

@@ -1,0 +1,19 @@
+FROM debian:bookworm-slim
+
+# Office Deployment Tool is a 32-bit Windows executable.  Wine plus a virtual
+# X server lets it run headless on the Linux depot host.
+ENV DEBIAN_FRONTEND=noninteractive \
+    WINEDEBUG=-all \
+    WINEPREFIX=/wine
+
+RUN dpkg --add-architecture i386 \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        wine \
+        wine32:i386 \
+        xauth \
+        xvfb \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /work

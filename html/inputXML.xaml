@@ -1,0 +1,741 @@
+<Window
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="STC WinUtil - Local Repair Suite" Height="720" Width="1200"
+    MinHeight="640" MinWidth="1040"
+    Background="#FF0C0F11" Foreground="#FFF4F6F8"
+    FontFamily="Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True"
+    TextOptions.TextFormattingMode="Display"
+    WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <!-- Palette: Assets/Pallete.txt -->
+        <SolidColorBrush x:Key="StcCanvas" Color="#FF0C0F11"/>
+        <SolidColorBrush x:Key="StcSurface" Color="#FF14191D"/>
+        <SolidColorBrush x:Key="StcSurfaceAlt" Color="#FF1B2228"/>
+        <SolidColorBrush x:Key="StcTableHeader" Color="#FF111417"/>
+        <SolidColorBrush x:Key="StcAccent" Color="#FF087558"/>
+        <SolidColorBrush x:Key="StcAccentHover" Color="#FF0D9470"/>
+        <SolidColorBrush x:Key="StcAccentPressed" Color="#FF065B45"/>
+        <SolidColorBrush x:Key="StcMint" Color="#FF2CE0A6"/>
+        <SolidColorBrush x:Key="StcSuccessBg" Color="#FF063F30"/>
+        <SolidColorBrush x:Key="StcSuccessBorder" Color="#FF0B8463"/>
+        <SolidColorBrush x:Key="StcInactiveBg" Color="#FF273038"/>
+        <SolidColorBrush x:Key="StcBorder" Color="#FF232A30"/>
+        <SolidColorBrush x:Key="StcInputBorder" Color="#FF27313A"/>
+        <SolidColorBrush x:Key="StcText" Color="#FFF4F6F8"/>
+        <SolidColorBrush x:Key="StcMuted" Color="#FF8B97A3"/>
+
+        <!-- Buttons -->
+        <Style x:Key="StcPrimaryButton" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource StcAccent}"/>
+            <Setter Property="Foreground" Value="{StaticResource StcText}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource StcSuccessBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="16,8"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="{StaticResource StcAccentHover}"/>
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{StaticResource StcMint}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="{StaticResource StcAccentPressed}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="StcSecondaryButton" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource StcInactiveBg}"/>
+            <Setter Property="Foreground" Value="{StaticResource StcText}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource StcBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="{StaticResource StcSurfaceAlt}"/>
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{StaticResource StcAccent}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="{StaticResource StcSuccessBg}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="Button" BasedOn="{StaticResource StcPrimaryButton}"/>
+
+        <!-- Tabs -->
+        <Style TargetType="TabItem">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource StcMuted}"/>
+            <Setter Property="Padding" Value="16,7"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2"
+                                CornerRadius="5,5,0,0"
+                                Padding="{TemplateBinding Padding}"
+                                Margin="0,0,4,0">
+                            <ContentPresenter ContentSource="Header"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource StcSurfaceAlt}"/>
+                                <Setter Property="Foreground" Value="{StaticResource StcText}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource StcSurface}"/>
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource StcMint}"/>
+                                <Setter Property="Foreground" Value="{StaticResource StcMint}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="TabControl">
+            <Setter Property="Background" Value="{StaticResource StcSurface}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource StcBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TabPanel Grid.Row="0" IsItemsHost="True" Margin="0,0,0,10"/>
+                            <Border Grid.Row="1"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="6">
+                                <ContentPresenter ContentSource="SelectedContent"/>
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Check boxes -->
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource StcText}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Margin" Value="0,5,0,5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Border x:Name="CheckBoxBorder"
+                                    Width="16" Height="16"
+                                    CornerRadius="3"
+                                    Background="{StaticResource StcCanvas}"
+                                    BorderBrush="{StaticResource StcInputBorder}"
+                                    BorderThickness="1"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,7,0">
+                                <Path x:Name="CheckGlyph"
+                                      Data="M 3,8 L 6.5,11.5 L 13,4"
+                                      Stroke="{StaticResource StcMint}"
+                                      StrokeThickness="2"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{StaticResource StcAccentHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="CheckBoxBorder" Property="Background" Value="{StaticResource StcSuccessBg}"/>
+                                <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{StaticResource StcMint}"/>
+                                <Setter TargetName="CheckGlyph" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Text inputs -->
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{StaticResource StcCanvas}"/>
+            <Setter Property="Foreground" Value="{StaticResource StcText}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource StcInputBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="CaretBrush" Value="{StaticResource StcMint}"/>
+            <Setter Property="SelectionBrush" Value="{StaticResource StcAccent}"/>
+            <Setter Property="SelectionOpacity" Value="0.5"/>
+        </Style>
+
+        <!-- List rows -->
+        <Style x:Key="StcListItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Foreground" Value="{StaticResource StcText}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="ItemBorder"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}"
+                                Margin="2,1">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource StcSurfaceAlt}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource StcSuccessBg}"/>
+                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource StcSuccessBorder}"/>
+                                <Setter Property="Foreground" Value="{StaticResource StcMint}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="170"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Brand header -->
+        <Border Grid.Row="0"
+                Background="{StaticResource StcSurface}"
+                BorderBrush="{StaticResource StcBorder}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="10,6"
+                Margin="0,0,0,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0"
+                        Width="32" Height="32"
+                        CornerRadius="6"
+                        Background="{StaticResource StcSuccessBg}"
+                        BorderBrush="{StaticResource StcSuccessBorder}"
+                        BorderThickness="1"
+                        Margin="0,0,10,0">
+                    <Image x:Name="imgLogo"
+                           Width="22" Height="22"
+                           Stretch="Uniform"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Border>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="STC WinUtil"
+                               FontSize="17" FontWeight="Bold"
+                               Foreground="{StaticResource StcMint}"/>
+                    <TextBlock Text="Local Repair Suite  |  Curated Apps  |  Windows Tweaks"
+                               FontSize="11"
+                               Foreground="{StaticResource StcMuted}"
+                               Margin="0,1,0,0"/>
+                </StackPanel>
+
+                <Border Grid.Column="2"
+                        Background="{StaticResource StcSuccessBg}"
+                        BorderBrush="{StaticResource StcSuccessBorder}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="8,3"
+                        VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="6" Height="6"
+                                 Fill="{StaticResource StcMint}"
+                                 VerticalAlignment="Center"
+                                 Margin="0,0,5,0"/>
+                        <TextBlock x:Name="lblHeaderStatus"
+                                   Text="READY"
+                                   FontSize="10" FontWeight="Bold"
+                                   Foreground="{StaticResource StcMint}"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Main tab control -->
+        <TabControl x:Name="tabMain" Grid.Row="1">
+            <!-- Installers Tab -->
+            <TabItem Header="Installers">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="52"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="190"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="320"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Search toolbar -->
+                    <Grid Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Search Applications"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,10,0"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource StcMuted}"/>
+                        <TextBox x:Name="txtAppSearch" Grid.Column="1"
+                                 Padding="8,6" FontSize="13"
+                                 Background="{StaticResource StcCanvas}"
+                                 Foreground="{StaticResource StcText}"
+                                 BorderBrush="{StaticResource StcInputBorder}"
+                                 ToolTip="Filter by app name, category, description or winget id."/>
+                        <TextBlock x:Name="lblAppCount" Grid.Column="2"
+                                   VerticalAlignment="Center"
+                                   Margin="12,0,0,0"
+                                   Foreground="{StaticResource StcMuted}"/>
+                    </Grid>
+
+                    <!-- Presets + category sidebar -->
+                    <Grid Grid.Row="1" Grid.Column="0" Margin="0,0,10,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                            <TextBlock Text="Presets"
+                                       FontSize="13" FontWeight="Bold"
+                                       Foreground="{StaticResource StcMint}"
+                                       Margin="2,0,0,6"/>
+                            <Button x:Name="btnPresetBasic" Content="Basic"
+                                    Height="34" Margin="0,0,0,6"
+                                    Padding="8,4" FontSize="13"
+                                    Style="{StaticResource StcSecondaryButton}"
+                                    ToolTip="Check the Basic preset apps and show only them."/>
+                            <Button x:Name="btnPresetGaming" Content="Gaming"
+                                    Height="34" Margin="0,0,0,6"
+                                    Padding="8,4" FontSize="13"
+                                    Style="{StaticResource StcSecondaryButton}"
+                                    ToolTip="Check the Gaming preset apps and show only them."/>
+                            <Button x:Name="btnPresetCreator" Content="Creator"
+                                    Height="34"
+                                    Padding="8,4" FontSize="13"
+                                    Style="{StaticResource StcSecondaryButton}"
+                                    ToolTip="Check the Creator preset apps and show only them."/>
+                        </StackPanel>
+
+                        <DockPanel Grid.Row="1">
+                            <TextBlock DockPanel.Dock="Top" Text="Categories"
+                                       FontSize="13" FontWeight="Bold"
+                                       Foreground="{StaticResource StcMint}"
+                                       Margin="2,0,0,6"/>
+                            <Border Background="{StaticResource StcSurface}"
+                                    BorderBrush="{StaticResource StcBorder}"
+                                    BorderThickness="1"
+                                    CornerRadius="5">
+                                <ListBox x:Name="lstAppCategories"
+                                         Background="Transparent" BorderThickness="0"
+                                         Foreground="{StaticResource StcText}"
+                                         FontSize="13"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource StcListItem}">
+                                            <Setter Property="Padding" Value="8,6"/>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                </ListBox>
+                            </Border>
+                        </DockPanel>
+                    </Grid>
+
+                    <!-- Virtualized app list -->
+                    <Border Grid.Row="1" Grid.Column="1"
+                            Background="{StaticResource StcSurface}"
+                            BorderBrush="{StaticResource StcBorder}"
+                            BorderThickness="1"
+                            CornerRadius="5">
+                        <ListBox x:Name="lstApps"
+                                 Background="Transparent" BorderThickness="0"
+                                 Foreground="{StaticResource StcText}"
+                                 HorizontalContentAlignment="Stretch"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.VirtualizationMode="Recycling"
+                                 ScrollViewer.CanContentScroll="True">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource StcListItem}">
+                                    <Setter Property="Padding" Value="8,6"/>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid MinHeight="46">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Grid.Column="0"
+                                                  IsChecked="{Binding Selected, Mode=TwoWay}"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,10,0"
+                                                  ToolTip="Queue this app for installation."/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}"
+                                                       FontSize="13" FontWeight="SemiBold"
+                                                       Foreground="{StaticResource StcText}"/>
+                                            <TextBlock Text="{Binding Subtitle}"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource StcMuted}"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border CornerRadius="3" Padding="6,2" Margin="4,0,0,0">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{StaticResource StcInactiveBg}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding SourceLabel}" Value="LOCAL">
+                                                                <Setter Property="Background" Value="{StaticResource StcSuccessBg}"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding SourceLabel}" Value="WINGET">
+                                                                <Setter Property="Background" Value="#FF0B5345"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding SourceLabel}"
+                                                           FontSize="10" FontWeight="Bold"
+                                                           Foreground="{StaticResource StcMint}"/>
+                                            </Border>
+                                            <Border CornerRadius="3" Padding="6,2" Margin="4,0,0,0"
+                                                    Background="{StaticResource StcInactiveBg}">
+                                                <TextBlock Text="{Binding StatusLabel}"
+                                                           FontSize="10"
+                                                           Foreground="{StaticResource StcMuted}"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+
+                    <!-- Details pane -->
+                    <Border Grid.Row="1" Grid.Column="2"
+                            Background="{StaticResource StcSurface}"
+                            BorderBrush="{StaticResource StcBorder}"
+                            BorderThickness="1"
+                            CornerRadius="5"
+                            Margin="10,0,0,0"
+                            Padding="16">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock x:Name="lblDetailName"
+                                           Text="Select an app"
+                                           FontSize="16" FontWeight="Bold"
+                                           Foreground="{StaticResource StcMint}"
+                                           TextWrapping="Wrap"/>
+                                <TextBlock x:Name="lblDetailMeta"
+                                           Margin="0,6,0,0"
+                                           FontSize="12"
+                                           Foreground="{StaticResource StcMuted}"
+                                           TextWrapping="Wrap"/>
+                                <TextBlock x:Name="lblDetailDescription"
+                                           Margin="0,10,0,0"
+                                           FontSize="13"
+                                           Foreground="{StaticResource StcText}"
+                                           TextWrapping="Wrap"
+                                           LineHeight="18"/>
+                                <TextBlock x:Name="lblDetailSource"
+                                           Margin="0,12,0,0"
+                                           FontSize="12"
+                                           Foreground="{StaticResource StcMint}"
+                                           TextWrapping="Wrap"/>
+                                <TextBlock x:Name="lblDetailHomepage"
+                                           Margin="0,6,0,0"
+                                           FontSize="11"
+                                           Foreground="{StaticResource StcMuted}"
+                                           TextWrapping="Wrap"/>
+                                <Button x:Name="btnAppHomepage"
+                                        Content="Open Vendor Page"
+                                        Width="160"
+                                        HorizontalAlignment="Left"
+                                        Margin="0,14,0,0"
+                                        Visibility="Collapsed"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+
+                    <!-- Bottom action bar -->
+                    <Grid Grid.Row="2" Grid.ColumnSpan="3" Margin="0,10,0,0">
+                        <TextBlock x:Name="lblSelection"
+                                   VerticalAlignment="Center"
+                                   FontSize="13"
+                                   Foreground="{StaticResource StcMuted}"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="btnClearSelection"
+                                    Content="Clear Selection"
+                                    Width="140" Height="36"
+                                    Margin="0,0,10,0"
+                                    Style="{StaticResource StcSecondaryButton}"/>
+                            <Button x:Name="btnInstall"
+                                    Content="Install Selected Apps"
+                                    Width="190" Height="36"/>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tweaks Tab -->
+            <TabItem x:Name="tabTweaks" Header="Windows Tweaks">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="52"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                        <WrapPanel x:Name="pnlTweakPresets" Orientation="Horizontal"/>
+                        <TextBlock x:Name="lblTweakPresetStatus"
+                                   Margin="2,6,0,0"
+                                   FontSize="12"
+                                   Foreground="{StaticResource StcMuted}"
+                                   Text="Presets only check boxes; click Apply Selected Tweaks to run them."/>
+                    </StackPanel>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="pnlTweaks" Orientation="Vertical"/>
+                    </ScrollViewer>
+
+                    <Grid Grid.Row="2" Margin="0,10,0,0">
+                        <CheckBox x:Name="chkRestorePoint"
+                                  Content="Create a restore point first (recommended)"
+                                  HorizontalAlignment="Left"
+                                  VerticalAlignment="Center"
+                                  ToolTip="Creates a Windows System Restore checkpoint before any tweak is applied. This can take a minute."/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button x:Name="btnUndoTweaks"
+                                    Content="Undo Selected"
+                                    Width="140" Height="36"
+                                    Margin="0,0,10,0"
+                                    Style="{StaticResource StcSecondaryButton}"
+                                    ToolTip="Reverts the checked tweaks using the state saved before they were applied. If nothing is checked, reverts every tweak that has a saved backup."/>
+                            <Button x:Name="btnApplyTweaks"
+                                    Content="Apply Selected Tweaks"
+                                    Width="190" Height="36"/>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tools Tab -->
+            <TabItem Header="Repair &amp; Tools">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16">
+                        <TextBlock Text="Quick Share Access"
+                                   FontSize="18" FontWeight="Bold"
+                                   Margin="0,0,0,12"
+                                   Foreground="{StaticResource StcMint}"/>
+                        <WrapPanel Margin="0,0,0,15">
+                            <Button x:Name="btnShareSoftware" Content="Software"
+                                    Width="160" Height="38" Margin="0,0,12,12"/>
+                            <Button x:Name="btnShareMac" Content="Mac Software"
+                                    Width="160" Height="38" Margin="0,0,12,12"/>
+                            <Button x:Name="btnShareBackups" Content="Backups"
+                                    Width="160" Height="38" Margin="0,0,12,12"/>
+                            <Button x:Name="btnShareGames" Content="Games"
+                                    Width="160" Height="38" Margin="0,0,12,12"/>
+                            <Button x:Name="btnShareTesting" Content="Testing Tools"
+                                    Width="160" Height="38" Margin="0,0,12,12"
+                                    ToolTip="Opens the Testing folder on the configured tools share (hardware stress tools)."/>
+                        </WrapPanel>
+
+                        <TextBlock Text="Local Repair &amp; Diagnostic Tools"
+                                   FontSize="18" FontWeight="Bold"
+                                   Margin="0,10,0,15"
+                                   Foreground="{StaticResource StcMint}"/>
+                        <Button x:Name="btnMountNetwork"
+                                Content="Mount Network Storage"
+                                Width="260" Height="38"
+                                HorizontalAlignment="Left"
+                                Margin="0,0,0,12"
+                                Style="{StaticResource StcSecondaryButton}"/>
+                        <Button x:Name="btnOpenSDI"
+                                Content="Open Snappy Driver Installer"
+                                Width="260" Height="38"
+                                HorizontalAlignment="Left"
+                                Margin="0,0,0,12"
+                                Style="{StaticResource StcSecondaryButton}"/>
+                        <Button x:Name="btnInstallOffice2024"
+                                Content="Install Office LTSC 2024 (SMB)"
+                                Width="260" Height="38"
+                                HorizontalAlignment="Left"
+                                Margin="0,0,0,12"
+                                ToolTip="Runs setup.exe /configure from \\server\SOFTWARE\OFFICE_LTSC2024. No ISO download or mount."
+                                Style="{StaticResource StcSecondaryButton}"/>
+
+                        <TextBlock Text="Windows &amp; Office Activation"
+                                   FontSize="18" FontWeight="Bold"
+                                   Margin="0,10,0,15"
+                                   Foreground="{StaticResource StcMint}"/>
+                        <Button x:Name="btnMasActivate"
+                                Content="Aktivasi Windows/Office (MAS)"
+                                Width="260" Height="38"
+                                HorizontalAlignment="Left"
+                                Margin="0,0,0,12"
+                                ToolTip="Runs irm https://get.activated.win | iex in a new PowerShell window. Requires internet; use only where the owner accepts the risk."
+                                Style="{StaticResource StcSecondaryButton}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <!-- Real-time console logger pane -->
+        <Border Grid.Row="2"
+                Background="{StaticResource StcTableHeader}"
+                BorderBrush="{StaticResource StcBorder}"
+                BorderThickness="1"
+                CornerRadius="5"
+                Margin="0,12,0,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="28"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0"
+                           Text=" Execution Log &amp; Terminal Output"
+                           Background="{StaticResource StcSurface}"
+                           Foreground="{StaticResource StcMint}"
+                           FontWeight="Bold"
+                           VerticalAlignment="Center"
+                           Padding="10,0"/>
+                <TextBox x:Name="txtConsole" Grid.Row="1"
+                         Background="{StaticResource StcCanvas}"
+                         Foreground="{StaticResource StcMint}"
+                         FontFamily="Consolas" FontSize="12"
+                         AcceptsReturn="True" IsReadOnly="True"
+                         VerticalScrollBarVisibility="Auto"
+                         HorizontalScrollBarVisibility="Auto"
+                         BorderThickness="0"
+                         Padding="8"/>
+            </Grid>
+        </Border>
+
+        <!-- Download progress -->
+        <Grid Grid.Row="3" Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid Grid.Column="0" Height="20" ClipToBounds="True">
+                <ProgressBar x:Name="pbDownload" Height="20"
+                             Minimum="0" Maximum="100" Value="0"
+                             Foreground="{StaticResource StcMint}"
+                             Background="{StaticResource StcSurface}"
+                             BorderBrush="{StaticResource StcBorder}"
+                             BorderThickness="1"
+                             ToolTip="Download / install progress"/>
+                <TextBlock x:Name="lblProgress"
+                           Text="Idle"
+                           FontSize="11" FontWeight="Bold"
+                           Foreground="{StaticResource StcText}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="8,0"
+                           IsHitTestVisible="False"/>
+            </Grid>
+            <TextBlock x:Name="lblProgressDetail"
+                       Grid.Column="1"
+                       Text=""
+                       FontSize="11"
+                       Foreground="{StaticResource StcMuted}"
+                       VerticalAlignment="Center"
+                       Margin="12,0,0,0"/>
+        </Grid>
+    </Grid>
+</Window>
