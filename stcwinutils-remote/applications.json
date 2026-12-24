@@ -133,7 +133,7 @@
       "File": "Edge.msi",
       "Args": "/quiet /norestart",
       "Type": "msi",
-      "Url": "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/9f23c1fb-a743-4cb6-b882-100a949c53ab/MicrosoftEdgeEnterpriseX64.msi",
+      "Url": "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/ebc5f4e8-0890-4f7a-9c48-c2bc1da1507f/MicrosoftEdgeEnterpriseX64.msi",
       "Latest": {
         "Kind": "edge"
       },
@@ -336,7 +336,7 @@
       "File": "Joplin.exe",
       "Type": "exe",
       "Args": "/S",
-      "Url": "https://github.com/laurent22/joplin/releases/download/v3.7.24/Joplin-Setup-3.7.24.exe",
+      "Url": "https://github.com/laurent22/joplin/releases/download/v3.7.27/Joplin-Setup-3.7.27.exe",
       "Latest": {
         "Kind": "winget",
         "Id": "Joplin.Joplin",
@@ -358,7 +358,7 @@
       "File": "LibreOffice.msi",
       "Args": "/qn /norestart",
       "Type": "msi",
-      "Url": "https://download.documentfoundation.org/libreoffice/stable/26.8.3/win/x86_64/LibreOffice_26.8.3_Win_x86-64.msi",
+      "Url": "https://download.documentfoundation.org/libreoffice/stable/26.8.4/win/x86_64/LibreOffice_26.8.4_Win_x86-64.msi",
       "Latest": {
         "Kind": "libreoffice"
       },
@@ -1109,7 +1109,7 @@
       "File": "ImageGlassImageViewer.msix",
       "Type": "msix",
       "Args": "",
-      "Url": "https://github.com/d2phap/ImageGlass/releases/download/10.0.6.906/ImageGlass_10.0.6.906_win-x64.msix",
+      "Url": "https://github.com/d2phap/ImageGlass/releases/download/10.1.0.1221/ImageGlass_10.1.0.1221_win-x64.msix",
       "Latest": {
         "Kind": "winget",
         "Id": "DuongDieuPhap.ImageGlass",
@@ -1175,7 +1175,7 @@
       "File": "K-LiteCodecStandard.exe",
       "Type": "exe",
       "Args": "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
-      "Url": "https://files2.codecguide.com/K-Lite_Codec_Pack_2020_Standard.exe",
+      "Url": "https://files2.codecguide.com/K-Lite_Codec_Pack_2030_Standard.exe",
       "Latest": {
         "Kind": "winget",
         "Id": "CodecGuide.K-LiteCodecPack.Standard",
@@ -1200,7 +1200,7 @@
       "File": "MediaPlayerClassic-HomeCinema.exe",
       "Type": "exe",
       "Args": "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
-      "Url": "https://github.com/clsid2/mpc-hc/releases/download/2.8.6/MPC-HC.2.8.6.x64.exe",
+      "Url": "https://github.com/clsid2/mpc-hc/releases/download/2.8.7/MPC-HC.2.8.7.x64.exe",
       "Latest": {
         "Kind": "winget",
         "Id": "clsid2.mpc-hc",
@@ -1868,7 +1868,7 @@
       "File": "NanaZip.msixbundle",
       "Type": "msix",
       "Args": "",
-      "Url": "https://github.com/M2Team/NanaZip/releases/download/7.0.1882.0/NanaZip_7.0.1882.0.msixbundle",
+      "Url": "https://github.com/M2Team/NanaZip/releases/download/7.0.1935.0/NanaZip_7.0.1935.0.msixbundle",
       "Latest": {
         "Kind": "winget",
         "Id": "M2Team.NanaZip",
@@ -2181,7 +2181,7 @@
       "File": "TeamViewer.exe",
       "Type": "exe",
       "Args": "/S",
-      "Url": "https://download.teamviewer.com/download/version_15x/TeamViewer_Setup_x64_15.84.8.exe",
+      "Url": "https://download.teamviewer.com/download/version_15x/TeamViewer_Setup_x64_15.85.6.exe",
       "Latest": {
         "Kind": "winget",
         "Id": "TeamViewer.TeamViewer",
@@ -2492,7 +2492,7 @@
       "File": "HWiNFO.exe",
       "Type": "exe",
       "Args": "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
-      "Url": "https://www.hwinfo.com/files/hwi64_860.exe",
+      "Url": "https://www.hwinfo.com/files/hwi64_870.exe",
       "Latest": {
         "Kind": "hwinfo"
       },
@@ -3798,7 +3798,7 @@
       "File": "PowerToys.exe",
       "Args": "/quiet /norestart",
       "Type": "exe",
-      "Url": "https://github.com/microsoft/PowerToys/releases/download/v0.102.3290/PowerToysSetup-0.102.3290.0-x64.exe",
+      "Url": "https://github.com/microsoft/PowerToys/releases/download/v0.103.3551/PowerToysSetup-0.103.3551.0-x64.exe",
       "Latest": {
         "Kind": "github",
         "Repo": "microsoft/PowerToys",
@@ -4089,7 +4089,7 @@
       "File": "NextcloudDesktop.msi",
       "Type": "msi",
       "Args": "/qn /norestart",
-      "Url": "https://github.com/nextcloud-releases/desktop/releases/download/v35.0.6/Nextcloud-35.0.6-x64.msi",
+      "Url": "https://github.com/nextcloud-releases/desktop/releases/download/v35.0.7/Nextcloud-35.0.7-x64.msi",
       "Latest": {
         "Kind": "winget",
         "Id": "Nextcloud.NextcloudDesktop",
