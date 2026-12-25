@@ -6,6 +6,7 @@
 |---|---|---|
 | `winutils-nginx` | 8088→80 | `./html:ro`, `<tools-root>:/usr/share/nginx/tools:ro`, `./html/default.conf` |
 | `winutils-nginx-remote` | 8089→80 | `./stcwinutils-remote:ro`, same tools mount, own `default.conf` |
+| `winutils-nginx-dev` | 8092→80 (profile `dev`) | `../stcwinutils-dev/html:ro`, same tools mount, dev `default.conf` |
 | `iventoy` | host network | `iventoy-wait-lan.sh` entrypoint, ISO/data volumes |
 
 `docker compose config -q` is the cheap syntax/merge check. Static files are

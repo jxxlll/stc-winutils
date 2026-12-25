@@ -26,6 +26,20 @@ services:
     networks:
       - default
 
+  winutils-nginx-dev:
+    image: nginx:alpine
+    container_name: "${STC_NGINX_DEV_CONTAINER:-stcwinutils-nginx-dev}"
+    restart: unless-stopped
+    profiles: ["dev"]
+    ports:
+      - "${STC_DEV_PORT:-8092}:80"
+    volumes:
+      - "${STC_DEV_WEB_ROOT:-../stcwinutils-dev/html}:/usr/share/nginx/html:ro"
+      - "${STC_TOOLS_DIR:-./data/tools}:/usr/share/nginx/tools:ro"
+      - "${STC_DEV_WEB_ROOT:-../stcwinutils-dev/html}/default.conf:/etc/nginx/conf.d/default.conf:ro"
+    networks:
+      - default
+
   iventoy:
     image: szabis/iventoy:latest
     container_name: iventoy

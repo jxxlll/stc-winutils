@@ -26,6 +26,7 @@ Windows client (PowerShell 5.1 + WPF)
 |                                                                         |
 | stcwinutils-nginx         :8088  -> ./html                  (LAN)       |
 | stcwinutils-nginx-remote  :8089  -> ./stcwinutils-remote    (VPN)       |
+| stcwinutils-nginx-dev     :8092  -> ../stcwinutils-dev/html (dev)       |
 |   /tools/ and /stc/tools/ -> <apps-root> (read-only, autoindex)         |
 |                                                                         |
 | iventoy  (host network, :26000, privileged, compose profile iventoy)    |
@@ -43,6 +44,7 @@ Containers observed running (`docker ps`, 2026-12-19): `stcwinutils-nginx`,
 |---|---|---|---|
 | LAN web root | `stcwinutils-nginx` (`nginx:alpine`, `restart: unless-stopped`) | `./html` → `:8088` | `/win`, `launcher.ps1`, `stcwinutils.ps1`, modules, catalog, settings, tweaks, Assets |
 | Remote web root | `stcwinutils-nginx-remote` (compose profile `remote`) | `./stcwinutils-remote` → `:8089` | Same catalog/modules with remote-first endpoint files |
+| Dev web root | `stcwinutils-nginx-dev` (compose profile `dev`, `restart: unless-stopped`) | `../stcwinutils-dev/html` → `:8092` | Git worktree on branch `dev`; preview only, own host route + local DNS A record |
 | Gateway route | `gateway/ensure-gateway-route.py` via systemd timer every 60 s | Caddy admin socket, gateway routes API | Idempotent `/win` exact route + `/stc/*` prefix; reloads safe |
 | PXE | `iventoy` container, host network | `:26000`, `<iventoy-dir>` | Auto-start PXE after waiting up to 600 s for LAN |
 | Depot | `<apps-root>/<Category>/<File>` | nginx `/tools/` | 204 files, 297 GB; staging empty; backups 7.1 GB |
