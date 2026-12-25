@@ -30,6 +30,7 @@ VPN/mesh tree, port 8089, compose profile `remote`).
 | `*.ps1`, `win`, `launcher.ps1`, `modules/`, WPF/client behavior | `stc-powershell` | confirm tree + PS 5.1 constraint |
 | cron, samba, nginx, compose, iVentoy, Office ISO, deploy, reboot | `stc-ops` | read invariants before any command |
 | "test / verify / broken / regression" | `stc-verify` | `verify.py --changed` or `--all` |
+| branch, squash, tag, push, release | `docs/ai-workflow.md` | follow the Git flow section |
 
 Order: `stc-project` (if state unknown) → domain skill → `stc-edit` → `stc-verify`.
 
@@ -45,6 +46,20 @@ Order: `stc-project` (if state unknown) → domain skill → `stc-edit` → `stc
 - PS 5.1 only: no `??`, `?.`, ternary `? :`, `ForEach-Object -Parallel`. `stcwinutils.ps1`
   keeps its UTF-8 BOM; module files and `win`/`launcher.ps1` must not gain one.
 - Answers stay short by default. Escalate verbosity only when a check fails twice.
+
+## Git flow (dev → main)
+
+- **Small updates go to `dev`** (worktree `../stcwinutils-dev`, previewed by the
+  dev nginx service). Tag each small update with an annotated patch tag
+  `v1.x.y` (`y > 0`) on `dev`; push `dev` + tag.
+- **Promote to `main` by squash**: `git merge --squash origin/dev` → one commit,
+  verify `--all`, annotated minor tag `v1.x.0` (`v1.1.0`, `v1.2.0`, …), then
+  push `main` + tag.
+- Keep the number line shared and monotonic: after `main` reaches `v1.1.0`,
+  next `dev` patches are `v1.1.y`, never `v1.0.y`. Never reuse a tag name.
+- After promotion rebase `dev` onto `main` and push with `--force-with-lease`.
+  **Never** force-push `main`; no merge commits on `main`; tags only on verified
+  commits. `v1.0.0` stays on `6951c92` as the historical baseline.
 
 ## Tooling
 

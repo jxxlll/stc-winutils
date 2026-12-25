@@ -28,6 +28,54 @@ Stop and ask when: the change would touch production state (deploy, cron, samba,
 containers, `<data-root>`), the edit exceeds ~40 lines / 20% of a file, or two
 consecutive checks fail for different reasons.
 
+## Git flow (dev → main)
+
+Two branches, one shared version line:
+
+- **`dev`** — integration/preview branch in the sibling worktree
+  `../stcwinutils-dev` (compose profile `dev`, nginx `:8092`, local DNS
+  `dev.<local-domain>` via Pi-hole + gateway route `teknisi-dev`). Small updates
+  are ordinary commits on `dev`, each tagged with an annotated patch tag
+  `vMAJOR.MINOR.PATCH` where `PATCH > 0` on the current minor line
+  (`v1.0.1`, `v1.0.2`, …; after `main` reaches `v1.1.0`: `v1.1.1`, …).
+- **`main`** — production branch, linear squash history only. Each promotion
+  batch is one commit (`git merge --squash origin/dev`) tagged with an annotated
+  minor tag `vMAJOR.MINOR.0` (`v1.1.0`, `v1.2.0`, …).
+
+Rules:
+
+- Tag numbers are global and monotonic — never reuse a name; once `main` moves
+  to `v1.1.0`, `dev` patches continue from `v1.1.1`. If `main` ever needs an
+  emergency fix it takes the next available patch number and `dev` continues
+  after it.
+- Annotated tags (`git tag -a`), only on verified commits, pushed explicitly
+  (`git push origin <branch> <tag>`); never bulk `--tags`.
+- No merge commits and **no force-push** on `main`; `--force-with-lease` is
+  allowed on `dev` only after rebasing it onto `main`.
+- `v1.0.0` (`6951c92`) remains the historical baseline tag; the new scheme
+  starts at `dev` `v1.0.1` / first squash batch `main` `v1.1.0`.
+
+```bash
+# small update on dev
+cd ../stcwinutils-dev
+# ... edit, verify.py --changed, commit ...
+git tag -a v1.0.1 -m "dev: <summary>"
+git push origin dev v1.0.1
+
+# promote a squash batch to main
+cd ../stcwinutils
+git fetch origin && git switch main && git pull --ff-only
+git merge --squash origin/dev
+git commit -m "<summary of the batch>"
+python3 .opencode/skills/stc-verify/scripts/verify.py --all
+git tag -a v1.1.0 -m "<summary>"
+git push origin main v1.1.0
+
+# re-align dev on the promoted main
+git switch dev && git rebase main
+git push --force-with-lease origin dev
+```
+
 ## Output contract
 
 Every tool we own prints one of:

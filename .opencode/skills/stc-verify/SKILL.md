@@ -59,6 +59,16 @@ never hides a real failure.
 - PS execution is not possible on this host (WPF/Windows). `ps-parse` is static;
   behavioral UI checks stay a Windows-client step (see `stc-powershell`).
 
+## Git flow gate
+
+- Small updates land on `dev` (worktree `../stcwinutils-dev`), annotated patch
+  tags `v1.x.y` (`y > 0`); `main` gets one squashed commit per batch, annotated
+  minor tag `v1.x.0` (`v1.1.0`, …). Shared monotonic version line, never reuse a
+  tag; after `main` reaches `v1.1.0`, dev patches are `v1.1.y`.
+- `verify.py --changed` per dev edit; `verify.py --all` on the squash commit
+  before tagging/pushing `main`. Never force-push `main`, no merge commits on
+  `main`; `--force-with-lease` on `dev` only. Details: `docs/ai-workflow.md`.
+
 ## Extending
 
 Add a function to `scripts/verify.py`, register it in `CHECKS`, assign a tier in
