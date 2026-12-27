@@ -145,6 +145,22 @@ if (Test-Path -LiteralPath $script:InstallCommonPath) {
     exit
 }
 
+$script:HardwareToolsPath = Join-Path $script:ScriptDir "modules\hardware-tools.ps1"
+if (Test-Path -LiteralPath $script:HardwareToolsPath) {
+    . $script:HardwareToolsPath
+} else {
+    [System.Windows.MessageBox]::Show("Hardware toolkit helpers not found at $script:HardwareToolsPath", "STC WinUtil", "OK", "Error") | Out-Null
+    exit
+}
+
+$script:QuickCheckupPath = Join-Path $script:ScriptDir "modules\quick-checkup.ps1"
+if (Test-Path -LiteralPath $script:QuickCheckupPath) {
+    . $script:QuickCheckupPath
+} else {
+    [System.Windows.MessageBox]::Show("Quick Check Up collector not found at $script:QuickCheckupPath", "STC WinUtil", "OK", "Error") | Out-Null
+    exit
+}
+
 $xamlPath = Join-Path $script:ScriptDir "inputXML.xaml"
 if (-not (Test-Path $xamlPath)) {
     throw "XAML file not found at $xamlPath"
@@ -202,15 +218,17 @@ $btnInstall = $window.FindName("btnInstall")
 $btnApplyTweaks = $window.FindName("btnApplyTweaks")
 $btnUndoTweaks = $window.FindName("btnUndoTweaks")
 $chkRestorePoint = $window.FindName("chkRestorePoint")
-$btnOpenSDI = $window.FindName("btnOpenSDI")
-$btnInstallOffice2024 = $window.FindName("btnInstallOffice2024")
-$btnMasActivate = $window.FindName("btnMasActivate")
-$btnMountNetwork = $window.FindName("btnMountNetwork")
 $btnShareSoftware = $window.FindName("btnShareSoftware")
-$btnShareMac = $window.FindName("btnShareMac")
 $btnShareBackups = $window.FindName("btnShareBackups")
 $btnShareGames = $window.FindName("btnShareGames")
 $btnShareTesting = $window.FindName("btnShareTesting")
+$pnlHardwareTools = $window.FindName("pnlHardwareTools")
+$lblToolkitStatus = $window.FindName("lblToolkitStatus")
+$btnQuickCheckup = $window.FindName("btnQuickCheckup")
+$lblQuickCheckStatus = $window.FindName("lblQuickCheckStatus")
+$txtHandover = $window.FindName("txtHandover")
+$lblHandoverStatus = $window.FindName("lblHandoverStatus")
+$btnCopyHandover = $window.FindName("btnCopyHandover")
 $pbDownload = $window.FindName("pbDownload")
 $lblProgress = $window.FindName("lblProgress")
 $lblProgressDetail = $window.FindName("lblProgressDetail")
@@ -237,6 +255,7 @@ $script:UiBusy = $false
 $script:InstallPS = $null
 $script:InstallHandle = $null
 $script:InstallRunspace = $null
+$script:InstallSync = $null
 $script:LastProgressKey = ''
 $script:SuppressSelectionUi = $false
 $script:SelectionRefreshPending = $false
@@ -244,8 +263,19 @@ $script:UpdatingCategoryFilters = $false
 $script:ActiveSmbHost = $null
 # One background SMB mount at a time; the worker cannot touch WPF objects.
 $script:SmbJob = $null
-$script:SmbButtons = @($btnShareSoftware, $btnShareMac, $btnShareBackups, $btnShareGames, $btnShareTesting, $btnMountNetwork, $btnOpenSDI)
+$script:SmbButtons = @($btnShareSoftware, $btnShareBackups, $btnShareGames, $btnShareTesting)
 $script:SmbWatchdogSeconds = 60
+# Repair & Diagnostic Toolkit / Quick Check Up / Handover state.
+$script:HardwareTools = @()
+$script:HardwareState = @{}
+$script:HardwareButtons = New-Object System.Collections.ArrayList
+$script:HardwareJob = $null
+$script:QuickCheckJob = $null
+$script:LastQuickCheck = $null
+$script:SessionInstalledApps = New-Object System.Collections.ArrayList
+$script:SessionTweaksApplied = New-Object System.Collections.ArrayList
+$script:SessionTweaksReverted = New-Object System.Collections.ArrayList
+$script:LastRestorePointStatus = 'Not requested'
 
 # Live progress state shared with the background installer.  Workers only write
 # plain values here; the UI timer renders them through the WPF dispatcher.
@@ -405,6 +435,16 @@ $logTimer.Add_Tick({
         $script:InstallPS = $null
         $script:InstallHandle = $null
         $script:InstallRunspace = $null
+        $finishedSync = $script:InstallSync
+        $script:InstallSync = $null
+        if ($finishedSync -and $finishedSync.InstalledNames) {
+            foreach ($name in @($finishedSync.InstalledNames)) {
+                $note = [string]$name
+                if ($note -and -not $script:SessionInstalledApps.Contains($note)) {
+                    [void]$script:SessionInstalledApps.Add($note)
+                }
+            }
+        }
         $script:UiBusy = $false
         $btnInstall.IsEnabled = $true
         $btnApplyTweaks.IsEnabled = $true
@@ -418,6 +458,7 @@ $logTimer.Add_Tick({
         $script:ProgressState.Indeterminate = $false
         Set-DownloadProgress -Percent 100 -Text 'Done' -Indeterminate $false
         $script:LastProgressKey = "100|False|Done|"
+        if (Get-Command Update-StcHandover -ErrorAction SilentlyContinue) { Update-StcHandover }
     }
 })
 $logTimer.Start()
@@ -1092,6 +1133,7 @@ function Start-InstallJob {
         FallbackRemoteRepo = $script:FallbackRemoteRepo
         InstallCommonPath  = $script:InstallCommonPath
         ProgressState      = $script:ProgressState
+        InstalledNames     = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList))
         Done               = $false
     })
 
@@ -1223,6 +1265,9 @@ function Start-InstallJob {
 
                     $result = Invoke-AppInstaller -App $app -InstallerPath $downloadPath -Log $logAction
                     if ($result.Skipped) { $skipped++ } else { $installed++ }
+                    $note = [string]$app.Name
+                    if ($result.Skipped) { $note += ' (already present)' }
+                    if (-not $sync.InstalledNames.Contains($note)) { [void]$sync.InstalledNames.Add($note) }
                     $ok = $true
                 } catch {
                     BgLog "Local copy of $($app.Name) failed: $_" "WARN"
@@ -1235,6 +1280,9 @@ function Start-InstallJob {
                     Set-BgProgress -Percent 100 -Text "Installing $($app.Name) via winget..." -Detail $position -Indeterminate $true
                     $result = Invoke-AppInstaller -App $app -Log $logAction -Winget
                     if ($result.Skipped) { $skipped++ } else { $installed++ }
+                    $note = [string]$app.Name
+                    if ($result.Skipped) { $note += ' (already present)' }
+                    if (-not $sync.InstalledNames.Contains($note)) { [void]$sync.InstalledNames.Add($note) }
                     $ok = $true
                 } catch {
                     BgLog "winget could not install $($app.Name): $_" "WARN"
@@ -1263,6 +1311,7 @@ function Start-InstallJob {
 
     $script:InstallRunspace = $runspace
     $script:InstallPS = $ps
+    $script:InstallSync = $sync
     $script:InstallHandle = $ps.BeginInvoke()
 }
 
@@ -1319,14 +1368,17 @@ $btnApplyTweaks.Add_Click({
         Write-Log "Creating a System Restore point (this can take a minute)..." "INFO"
         try {
             New-TweakRestorePoint -Description "STC WinUtil - before tweaks $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
+            $script:LastRestorePointStatus = "Created $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
             Write-Log "System Restore point created." "SUCCESS"
         } catch {
+            $script:LastRestorePointStatus = 'Failed'
             Write-Log "Restore point failed: $_" "ERROR"
             $answer = [System.Windows.MessageBox]::Show(
                 "Could not create a restore point:`n`n$_`n`nContinue applying tweaks anyway?",
                 "STC WinUtil", "YesNo", "Warning")
             if ($answer -ne [System.Windows.MessageBoxResult]::Yes) {
                 Write-Log "Tweaks cancelled." "WARN"
+                Update-StcHandover
                 return
             }
         }
@@ -1343,6 +1395,9 @@ $btnApplyTweaks.Add_Click({
         $result = Invoke-Tweak -Tweak $tweak -Log { param($m, $l) Write-Log $m $l }
         if ($result.Success) {
             $applied++
+            if (-not $script:SessionTweaksApplied.Contains([string]$tweak.Name)) {
+                [void]$script:SessionTweaksApplied.Add([string]$tweak.Name)
+            }
             Write-Log "Applied: $($result.Name)" "SUCCESS"
             if ($tweak.RestartExplorer -eq $true) { $restartExplorer = $true }
         } else {
@@ -1358,6 +1413,7 @@ $btnApplyTweaks.Add_Click({
 
     $summary = "Tweaks completed: $applied applied, $failed failed."
     if ($failed -gt 0) { Write-Log $summary "WARN" } else { Write-Log $summary "SUCCESS" }
+    Update-StcHandover
 })
 
 # Event Binding: Undo Tweaks
@@ -1396,6 +1452,9 @@ $btnUndoTweaks.Add_Click({
         $result = Invoke-TweakUndo -Tweak $tweak -Log { param($m, $l) Write-Log $m $l }
         if ($result.Success) {
             $reverted++
+            if (-not $script:SessionTweaksReverted.Contains([string]$tweak.Name)) {
+                [void]$script:SessionTweaksReverted.Add([string]$tweak.Name)
+            }
             Write-Log "Reverted: $($result.Name)" "SUCCESS"
             if ($tweak.RestartExplorer -eq $true) { $restartExplorer = $true }
         } else {
@@ -1411,6 +1470,7 @@ $btnUndoTweaks.Add_Click({
 
     $summary = "Undo completed: $reverted reverted, $failed failed."
     if ($failed -gt 0) { Write-Log $summary "WARN" } else { Write-Log $summary "SUCCESS" }
+    Update-StcHandover
 })
 
 # ---------------------------------------------------------------------------
@@ -2211,156 +2271,6 @@ function Open-NetworkShare {
     }
 }
 
-function Show-MountNetworkDialog {
-    $dlg = New-Object System.Windows.Window
-    $dlg.Title = "Mount Network Storage"
-    $dlg.Width = 560
-    $dlg.SizeToContent = "Height"
-    $dlg.WindowStartupLocation = "CenterOwner"
-    if ($window -and $window.IsVisible) {
-        $dlg.Owner = $window
-    } else {
-        $dlg.WindowStartupLocation = "CenterScreen"
-    }
-    $dlg.ShowInTaskbar = $true
-    $dlg.Topmost = $true
-    $dlg.ResizeMode = "NoResize"
-    $dlg.Background = $brushCanvas
-    $dlg.Foreground = $brushText
-    $dlg.FontSize = 13
-
-    $panel = New-Object System.Windows.Controls.StackPanel
-    $panel.Margin = "18"
-
-    $hint = New-Object System.Windows.Controls.TextBlock
-    $hint.Text = "Enter the full share path, including the share name. STC WinUtil reuses an existing session first, then connects as guest. Credentials are requested only if the share requires them."
-    $hint.Foreground = $brushHeader
-    $hint.TextWrapping = "Wrap"
-    $hint.Margin = "0,0,0,12"
-    $panel.Children.Add($hint) | Out-Null
-
-    $lblPath = New-Object System.Windows.Controls.TextBlock
-    $lblPath.Text = "Network share (UNC path)"
-    $lblPath.Margin = "0,4,0,4"
-    $panel.Children.Add($lblPath) | Out-Null
-
-    $txtPath = New-Object System.Windows.Controls.TextBox
-    $txtPath.Text = "\\$(Get-StcSmbHostDisplay)\"
-    $txtPath.Padding = "6"
-    $txtPath.Background = $brushCanvas
-    $txtPath.Foreground = $brushText
-    $txtPath.BorderBrush = $brushInput
-    $txtPath.CaretBrush = $brushHeader
-    $panel.Children.Add($txtPath) | Out-Null
-
-    $lblDrive = New-Object System.Windows.Controls.TextBlock
-    $lblDrive.Text = "Map to drive letter (optional, e.g. Z)"
-    $lblDrive.Margin = "0,10,0,4"
-    $panel.Children.Add($lblDrive) | Out-Null
-
-    $txtDrive = New-Object System.Windows.Controls.TextBox
-    $txtDrive.Width = 60
-    $txtDrive.HorizontalAlignment = "Left"
-    $txtDrive.Padding = "6"
-    $txtDrive.Background = $brushCanvas
-    $txtDrive.Foreground = $brushText
-    $txtDrive.BorderBrush = $brushInput
-    $txtDrive.CaretBrush = $brushHeader
-    $panel.Children.Add($txtDrive) | Out-Null
-
-    $lblStatus = New-Object System.Windows.Controls.TextBlock
-    $lblStatus.Text = ""
-    $lblStatus.Foreground = $brushDanger
-    $lblStatus.TextWrapping = "Wrap"
-    $lblStatus.Margin = "0,10,0,0"
-    $panel.Children.Add($lblStatus) | Out-Null
-
-    $btnRow = New-Object System.Windows.Controls.StackPanel
-    $btnRow.Orientation = "Horizontal"
-    $btnRow.HorizontalAlignment = "Right"
-    $btnRow.Margin = "0,16,0,0"
-
-    $btnCancel = New-Object System.Windows.Controls.Button
-    $btnCancel.Content = "Cancel"
-    $btnCancel.Width = 100
-    $btnCancel.Margin = "0,0,10,0"
-    if ($secondaryButtonStyle) { $btnCancel.Style = $secondaryButtonStyle }
-    $btnCancel.IsCancel = $true
-    $btnCancel.Add_Click({ $dlg.Close() })
-    $btnRow.Children.Add($btnCancel) | Out-Null
-
-    $btnMount = New-Object System.Windows.Controls.Button
-    $btnMount.Content = "Mount"
-    $btnMount.Width = 100
-    if ($primaryButtonStyle) { $btnMount.Style = $primaryButtonStyle }
-    $btnMount.IsDefault = $true
-    $btnMount.Add_Click({
-        if ($script:SmbJob) {
-            $lblStatus.Text = "Another share connection is already in progress."
-            return
-        }
-        $btnMount.IsEnabled = $false
-        $lblStatus.Text = ""
-        try {
-            $path = $txtPath.Text.Trim().TrimEnd('\')
-            if ($path -notmatch '^\\\\[^\\]+\\(.+)$') {
-                throw "Enter a full share path, for example \\$(Get-StcSmbHostDisplay)\SOFTWARE (a server name alone is not enough)."
-            }
-            $shareName = $Matches[1]
-            if ($shareName -match '\\') {
-                throw "Enter the share root, not a subfolder. Open subfolders after the drive is mounted."
-            }
-
-            $started = Start-StcSmbMountJob -Label "Network share" -ShareName $shareName -DriveLetter $txtDrive.Text -OnOpened {
-                param($target)
-                if ($dlg.IsVisible) { $dlg.Close() }
-            } -OnFailed {
-                param($result)
-                $lblStatus.Text = [string]$result.Message
-                $btnMount.IsEnabled = $true
-            }
-            if (-not $started) {
-                throw "Another share connection is already in progress."
-            }
-        } catch {
-            $message = "$_"
-            $lblStatus.Text = $message
-            Write-Log "Network mount failed: $message" "ERROR"
-            $btnMount.IsEnabled = $true
-        }
-    })
-    $btnRow.Children.Add($btnMount) | Out-Null
-
-    $panel.Children.Add($btnRow) | Out-Null
-    $dlg.Content = $panel
-    $dlg.Add_Loaded({
-        try { $dlg.Activate() | Out-Null } catch { }
-        try { $txtPath.Focus() | Out-Null; $txtPath.SelectAll() } catch { }
-    })
-    [void]$dlg.ShowDialog()
-}
-
-function Invoke-StcMountUi {
-    param(
-        [Parameter(Mandatory)] [string]$Label,
-        [Parameter(Mandatory)] [scriptblock]$Action
-    )
-
-    # A terminating error inside a click handler shuts down the WPF dispatcher,
-    # which looks like the window vanishing. Catch everything, write it to the
-    # log, and keep the app alive.
-    Write-Log "Quick mount '$Label' started." "INFO"
-    try {
-        & $Action
-        Write-Log "Quick mount '$Label' finished." "INFO"
-    } catch {
-        Write-StcError "Quick mount '$Label'" $_
-        try {
-            [System.Windows.MessageBox]::Show("Could not open '$Label'.`n`n$($_.Exception.Message)", "STC WinUtil - $Label", "OK", "Warning") | Out-Null
-        } catch { }
-    }
-}
-
 # ---------------------------------------------------------------------------
 # Background SMB mount engine
 # ---------------------------------------------------------------------------
@@ -2856,16 +2766,11 @@ $smbTimer.Interval = [TimeSpan]::FromMilliseconds(200)
 $smbTimer.Add_Tick({ if ($script:SmbJob) { Update-StcSmbJob } })
 $smbTimer.Start()
 
-# Event Binding: Quick share access
+# Event Binding: Quick share access (compact icon buttons)
 $btnShareSoftware.Add_Click({
     $share = [string]$script:Settings.SoftwareShare
     if (-not $share) { Write-Log "SoftwareShare is not configured; run setup.sh." "WARN"; return }
     [void](Start-StcSmbMountJob -Label "Software" -ShareName $share)
-})
-$btnShareMac.Add_Click({
-    $share = [string]$script:Settings.MacShare
-    if (-not $share) { Write-Log "MacShare is not configured; run setup.sh." "WARN"; return }
-    [void](Start-StcSmbMountJob -Label "Mac Software" -ShareName $share)
 })
 $btnShareBackups.Add_Click({
     $share = [string]$script:Settings.BackupShare
@@ -2898,106 +2803,765 @@ $btnShareTesting.Add_Click({
     })
 })
 
-# Event Binding: Mount Network Storage
-$btnMountNetwork.Add_Click({
-    Write-Log "Opening network storage dialog..." "INFO"
-    Invoke-StcMountUi -Label "Mount Network Storage" -Action { Show-MountNetworkDialog }
-})
+# ---------------------------------------------------------------------------
+# Repair & Diagnostic Toolkit (catalog-driven hardware tool cards)
+# ---------------------------------------------------------------------------
+$script:PendingHardwareLaunch = $null
 
-# Event Binding: Open Tools
-$btnOpenSDI.Add_Click({
-    [void](Start-StcSmbMountJob -Label "SDI Tools" -ShareName "SOFTWARE" -SubPath "SDI_RUS" -NoShellOpen -OnOpened {
-        param($sdiPath)
+function Get-StcHardwareStateItem {
+    param([string]$ToolId)
 
-        $sdiExe = Get-ChildItem -LiteralPath $sdiPath -Filter "SDI_x64_R*.exe" -File -ErrorAction SilentlyContinue |
-                  Sort-Object Name -Descending |
-                  Select-Object -First 1
-        if ($sdiExe) {
-            try {
-                Start-Process -FilePath $sdiExe.FullName -WorkingDirectory $sdiPath -ErrorAction Stop
-                Write-Log "Launched Snappy Driver Installer from $sdiPath." "INFO"
-                return
-            } catch {
-                Write-Log "Could not launch SDI directly: $_" "ERROR"
-            }
+    if ([string]::IsNullOrWhiteSpace($ToolId)) { return $null }
+    if (-not $script:HardwareState.ContainsKey($ToolId)) { return $null }
+    return $script:HardwareState[$ToolId]
+}
+
+function Initialize-StcRepairToolkit {
+    $script:HardwareTools = @(Get-StcHardwareToolCatalog -Packages $packagesData)
+    $script:HardwareState = @{}
+    $script:HardwareButtons = New-Object System.Collections.ArrayList
+    if (-not $pnlHardwareTools) { return }
+    $pnlHardwareTools.Children.Clear()
+
+    foreach ($tool in @($script:HardwareTools)) {
+        $btn = New-Object System.Windows.Controls.Button
+        $btn.Width = 40
+        $btn.Height = 36
+        $btn.Margin = "0,0,6,6"
+        $btn.Padding = New-Object System.Windows.Thickness(0)
+        $btn.Style = $secondaryButtonStyle
+        $btn.FontFamily = New-Object System.Windows.Media.FontFamily("Segoe MDL2 Assets")
+        $btn.FontSize = 16
+        $icon = [string]$tool.Icon
+        if ([string]::IsNullOrWhiteSpace($icon)) { $icon = [string][char]0xE7B8 }
+        $btn.Content = $icon
+        $btn.Tag = [string]$tool.Id
+        $btn.ToolTip = [string]$tool.Name
+        $btn.Add_Click({
+            param($sender, $e)
+            $target = $sender
+            if (-not $target) { $target = $this }
+            if (-not $target) { return }
+            Start-StcHardwareToolLaunch -ToolId ([string]$target.Tag)
+        })
+
+        $entry = @{
+            Tool   = $tool
+            Button = $btn
+            Busy   = $false
         }
+        $script:HardwareState[[string]$tool.Id] = $entry
+        [void]$script:HardwareButtons.Add($btn)
+        [void]$pnlHardwareTools.Children.Add($btn)
+    }
 
-        Start-Process "explorer.exe" $sdiPath
-        Write-Log "Opened Snappy Driver Installer folder." "INFO"
-    } -OnFailed {
-        param($result)
-        Write-Log "Snappy Driver Installer share not reachable: $($result.Message)" "ERROR"
+    if ($lblToolkitStatus) {
+        $lblToolkitStatus.Text = "$($script:HardwareTools.Count) tools"
+    }
+}
+
+function Start-StcHardwareFile {
+    param(
+        [object]$Item,
+        [string]$FilePath,
+        [string]$WorkingDirectory
+    )
+
+    if (-not $Item -or [string]::IsNullOrWhiteSpace($FilePath)) { return $false }
+    try {
+        $resolved = $FilePath
+        try { $resolved = (Resolve-Path -LiteralPath $FilePath -ErrorAction Stop).Path } catch { }
+        $workDir = $WorkingDirectory
+        if ([string]::IsNullOrWhiteSpace($workDir)) { $workDir = Split-Path -Parent $resolved }
+        if (-not [string]::IsNullOrWhiteSpace($workDir) -and -not (Test-Path -LiteralPath $workDir)) {
+            New-Item -ItemType Directory -Path $workDir -Force | Out-Null
+        }
+        Start-Process -FilePath $resolved -WorkingDirectory $workDir -ErrorAction Stop
+        Write-Log "Launched $($Item.Tool.Name) from $workDir." "SUCCESS"
+        return $true
+    } catch {
+        Write-Log "Could not launch $($Item.Tool.Name): $_" "ERROR"
+        return $false
+    }
+}
+
+function Start-StcHardwareWorkerJob {
+    param(
+        [Parameter(Mandatory)] [string]$ToolId,
+        [Parameter(Mandatory)] [ValidateSet('check', 'update')] [string]$Mode,
+        [switch]$LaunchAfter
+    )
+
+    if ($script:HardwareJob) {
+        Write-Log "Hardware toolkit is busy with $($script:HardwareJob.ToolName); wait for it to finish." "WARN"
+        return $false
+    }
+    $item = Get-StcHardwareStateItem -ToolId $ToolId
+    if (-not $item) { return $false }
+    if (-not $item.Tool.Url -and -not $item.Tool.HttpPath) {
+        Write-Log "$($item.Tool.Name) is share-only; no update source is configured." "WARN"
+        return $false
+    }
+
+    $sync = [hashtable]::Synchronized(@{
+        ToolId            = $ToolId
+        Mode              = $Mode
+        Tool              = $item.Tool
+        BaseUrl           = [string]$script:BaseUrl
+        FallbackBaseUrl   = [string]$script:FallbackBaseUrl
+        CacheRoot         = ''
+        ModulePath        = $script:HardwareToolsPath
+        InstallCommonPath = $script:InstallCommonPath
+        Result            = $null
+        Error             = ''
+        Done              = $false
     })
-})
 
-# Event Binding: Install Office LTSC 2024 from the SMB payload (no ISO mount)
-$btnInstallOffice2024.Add_Click({
-    if (-not (Test-TweakAdmin)) {
-        Write-Log "Installing Office needs an elevated session. Restart STC WinUtil as administrator." "ERROR"
+    $runspace = $null
+    $ps = $null
+    try {
+        $runspace = [runspacefactory]::CreateRunspace()
+        $runspace.ApartmentState = 'MTA'
+        $runspace.ThreadOptions = 'ReuseThread'
+        $runspace.Open()
+        $runspace.SessionStateProxy.SetVariable('sync', $sync)
+        $ps = [powershell]::Create()
+        $ps.Runspace = $runspace
+        [void]$ps.AddScript({
+            $ErrorActionPreference = 'Stop'
+            try {
+                . $sync.InstallCommonPath
+                . $sync.ModulePath
+                if ($sync.Mode -eq 'update') {
+                    $sync.Result = Invoke-StcHardwareToolUpdate -Tool $sync.Tool -BaseUrl $sync.BaseUrl -FallbackBaseUrl $sync.FallbackBaseUrl -CacheRoot $sync.CacheRoot
+                } else {
+                    $sync.Result = Invoke-StcHardwareToolCheck -Tool $sync.Tool -BaseUrl $sync.BaseUrl -FallbackBaseUrl $sync.FallbackBaseUrl -CacheRoot $sync.CacheRoot
+                }
+            } catch {
+                $sync.Error = "$_"
+            } finally {
+                $sync.Done = $true
+            }
+        })
+        $handle = $ps.BeginInvoke()
+    } catch {
+        Write-StcError "Start-StcHardwareWorkerJob" $_
+        if ($ps) { try { $ps.Dispose() } catch { } }
+        if ($runspace) { try { $runspace.Dispose() } catch { } }
+        return $false
+    }
+
+    $script:HardwareJob = [pscustomobject]@{
+        PS         = $ps
+        Runspace   = $runspace
+        Handle     = $handle
+        Sync       = $sync
+        ToolId     = $ToolId
+        ToolName   = [string]$item.Tool.Name
+        Mode       = $Mode
+        LaunchAfter = [bool]$LaunchAfter
+        Started    = [DateTime]::UtcNow
+        TimedOut   = $false
+    }
+    $item.Busy = $true
+    if ($item.Button) { $item.Button.IsEnabled = $false }
+    Write-Log "Hardware tool $($item.Tool.Name): $Mode started in the background." "INFO"
+    return $true
+}
+
+function Update-StcHardwareJob {
+    if (-not $script:HardwareJob) { return }
+    $job = $script:HardwareJob
+
+    if (-not $job.Handle.IsCompleted) {
+        $elapsed = ([DateTime]::UtcNow - $job.Started).TotalSeconds
+        if ($elapsed -ge 300 -and -not $job.TimedOut) {
+            $job.TimedOut = $true
+            Write-Log "Hardware tool $($job.ToolName) passed 300 s; abandoning the worker." "ERROR"
+            $script:HardwareJob = $null
+            $item = Get-StcHardwareStateItem -ToolId $job.ToolId
+            if ($item) {
+                $item.Busy = $false
+                if ($item.Button) { $item.Button.IsEnabled = $true }
+            }
+            try { $job.PS.Dispose() } catch { }
+            try { $job.Runspace.Dispose() } catch { }
+        }
         return
     }
 
-    # Sign in to the share in the background, exactly like the quick-share
-    # buttons.  Only the Office setup itself still runs on the UI thread.
-    [void](Start-StcSmbMountJob -Label "Office LTSC 2024" -ShareName "SOFTWARE" -SubPath "OFFICE_LTSC2024" -NoShellOpen -OnOpened {
-        param($officePath)
+    try {
+        [void]$job.PS.EndInvoke($job.Handle)
+    } catch {
+        if (-not $job.Sync.Error) { $job.Sync.Error = "$_" }
+    }
+    try { $job.PS.Dispose() } catch { }
+    try { $job.Runspace.Dispose() } catch { }
+    $script:HardwareJob = $null
 
-        if (-not (Test-Path -LiteralPath (Join-Path $officePath "setup.exe"))) {
-            $fallback = Join-Path $officePath "OFFICE_LTSC2024"
-            if (Test-Path -LiteralPath (Join-Path $fallback "setup.exe")) {
-                $officePath = $fallback
-            } else {
-                Write-Log "Office LTSC 2024 payload not reachable under $officePath" "ERROR"
-                return
+    $item = Get-StcHardwareStateItem -ToolId $job.ToolId
+    if (-not $item) { return }
+    $item.Busy = $false
+    if ($item.Button) { $item.Button.IsEnabled = $true }
+
+    if ($job.TimedOut -or $job.Sync.Error) {
+        $errorText = [string]$job.Sync.Error
+        if (-not $errorText) { $errorText = 'Timed out.' }
+        Write-Log "Hardware tool $($job.ToolName) failed: $errorText" "ERROR"
+        return
+    }
+
+    $result = $job.Sync.Result
+    if (-not $result) {
+        Write-Log "Hardware tool $($job.ToolName) returned no result." "ERROR"
+        return
+    }
+
+    if ($job.Mode -eq 'update') {
+        Write-Log "Hardware tool $($job.ToolName): $($result.Message)" "SUCCESS"
+        if ($job.LaunchAfter) {
+            $paths = Get-StcHardwareToolPaths -Tool $item.Tool
+            if ($paths.LaunchExists) {
+                [void](Start-StcHardwareFile -Item $item -FilePath $paths.LaunchPath -WorkingDirectory $paths.Dir)
             }
         }
-
-        $configXml = @"
-<Configuration>
-  <Add OfficeClientEdition="64" Channel="PerpetualVL2024" SourcePath="$(Join-Path $officePath 'Office')">
-    <Product ID="ProPlus2024Volume" PIDKEY="XJ2XN-FW8RK-P4HMP-DKDBV-GCVGB">
-      <Language ID="en-us" />
-    </Product>
-  </Add>
-  <Property Name="AUTOACTIVATE" Value="1" />
-  <Property Name="FORCEAPPSHUTDOWN" Value="TRUE" />
-  <Display Level="None" AcceptEULA="TRUE" />
-  <Logging Level="Standard" Path="%temp%" />
-</Configuration>
-"@
-        $configPath = Join-Path $env:TEMP "stc-office2024-configuration.xml"
-        try {
-            [System.IO.File]::WriteAllText($configPath, $configXml, (New-Object System.Text.UTF8Encoding($false)))
-            Write-Log "Installing Office LTSC 2024 from $officePath (this takes 10-20 minutes)..." "INFO"
-            $proc = Start-Process -FilePath (Join-Path $officePath "setup.exe") `
-                -ArgumentList "/configure `"$configPath`"" `
-                -WorkingDirectory $officePath -PassThru -Wait -ErrorAction Stop
-        } catch {
-            Write-Log "Office setup could not start: $_" "ERROR"
-            return
-        }
-
-        $code = $proc.ExitCode
-        if ($code -ne 0 -and $code -ne 3010 -and $code -ne 1641) {
-            Write-Log "Office setup exited with code $code. Office logs are in $env:TEMP." "ERROR"
-            return
-        }
-
-        $c2r = "HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration"
-        $ids = (Get-ItemProperty -Path $c2r -Name ProductReleaseIds -ErrorAction SilentlyContinue).ProductReleaseIds
-        if ($ids -like "*ProPlus2024Volume*") {
-            Write-Log "Office LTSC 2024 installed and verified ($ids)." "SUCCESS"
+    } else {
+        if ($result.Offline -eq $true) {
+            Write-Log "Hardware tool $($job.ToolName): $($result.Message)" "WARN"
         } else {
-            Write-Log "Office setup finished (exit $code) but ClickToRun does not report ProPlus2024Volume." "WARN"
+            Write-Log "Hardware tool $($job.ToolName): $($result.Message)" "INFO"
         }
-    } -OnFailed {
-        param($result)
-        Write-Log "Office LTSC 2024 share not reachable: $($result.Message)" "ERROR"
+    }
+}
+
+function Start-StcHardwareToolLaunch {
+    param([string]$ToolId)
+
+    $item = Get-StcHardwareStateItem -ToolId $ToolId
+    if (-not $item) { return }
+    if ($item.Busy) {
+        Write-Log "$($item.Tool.Name) is busy; wait for the current operation." "WARN"
+        return
+    }
+    $tool = $item.Tool
+    if ([string]$tool.Action -eq 'mas') {
+        Start-StcMasActivation
+        return
+    }
+    $paths = Get-StcHardwareToolPaths -Tool $tool
+    if ($paths.LaunchExists) {
+        [void](Start-StcHardwareFile -Item $item -FilePath $paths.LaunchPath -WorkingDirectory $paths.Dir)
+        return
+    }
+
+    $hasShare = (-not [string]::IsNullOrWhiteSpace($tool.ShareKey)) -and ($tool.File -or $tool.Glob)
+    if ($hasShare) {
+        $share = Get-StcHardwareToolShareName -Tool $tool -Settings $script:Settings
+        if ($share) {
+            if ($script:SmbJob) {
+                Write-Log "A share connection is already in progress; wait for it to finish." "WARN"
+                return
+            }
+            $script:PendingHardwareLaunch = @{ ToolId = [string]$tool.Id }
+            $started = Start-StcSmbMountJob -Label $tool.Name -ShareName $share -SubPath ([string]$tool.SubPath) -NoShellOpen -OnOpened {
+                param($target)
+                $pending = $script:PendingHardwareLaunch
+                $script:PendingHardwareLaunch = $null
+                if (-not $pending) { return }
+                $toolId = [string]$pending.ToolId
+                $launchItem = Get-StcHardwareStateItem -ToolId $toolId
+                if (-not $launchItem) { return }
+                $launchTool = $launchItem.Tool
+                $found = ''
+                if ($launchTool.File) {
+                    $candidate = Join-Path $target $launchTool.File
+                    if (Test-Path -LiteralPath $candidate -PathType Leaf) { $found = $candidate }
+                }
+                if (-not $found -and $launchTool.Glob) {
+                    $match = Get-ChildItem -LiteralPath $target -Filter $launchTool.Glob -File -ErrorAction SilentlyContinue |
+                             Sort-Object Name -Descending |
+                             Select-Object -First 1
+                    if ($match) { $found = $match.FullName }
+                }
+                if ($found) {
+                    [void](Start-StcHardwareFile -Item $launchItem -FilePath $found -WorkingDirectory $target)
+                    return
+                }
+                Write-Log "$($launchTool.Name) was not found in $target; trying the local/HTTP copy." "WARN"
+                [void](Start-StcHardwareWorkerJob -ToolId $toolId -Mode 'update' -LaunchAfter:$true)
+            } -OnFailed {
+                param($result)
+                $pending = $script:PendingHardwareLaunch
+                $script:PendingHardwareLaunch = $null
+                if (-not $pending) { return }
+                $toolId = [string]$pending.ToolId
+                Write-Log "Share launch unavailable for tool $toolId; trying the local/HTTP copy." "WARN"
+                [void](Start-StcHardwareWorkerJob -ToolId $toolId -Mode 'update' -LaunchAfter:$true)
+            }
+            if (-not $started) {
+                $script:PendingHardwareLaunch = $null
+                return
+            }
+            return
+        }
+    }
+
+    Write-Log "Starting cached download for $($tool.Name)..." "INFO"
+    [void](Start-StcHardwareWorkerJob -ToolId $ToolId -Mode 'update' -LaunchAfter:$true)
+}
+
+# ---------------------------------------------------------------------------
+# Quick Check Up (background collector) and Handover summary
+# ---------------------------------------------------------------------------
+function Start-StcQuickCheckJob {
+    if ($script:QuickCheckJob) {
+        Write-Log "Quick Check Up is already running." "WARN"
+        return $false
+    }
+    if (-not $script:QuickCheckupPath -or -not (Test-Path -LiteralPath $script:QuickCheckupPath)) {
+        Write-Log "Quick Check Up module is missing: $script:QuickCheckupPath" "ERROR"
+        return $false
+    }
+    $settingsCopy = @{
+        SmbHost     = [string]$script:Settings.SmbHost
+        SmbHostAlt  = [string]$script:Settings.SmbHostAlt
+        SmbHostName = [string]$script:Settings.SmbHostName
+    }
+    $sync = [hashtable]::Synchronized(@{
+        ModulePath = $script:QuickCheckupPath
+        Settings   = $settingsCopy
+        OutputDir  = ''
+        Result     = $null
+        Error      = ''
+        Done       = $false
     })
+
+    $runspace = $null
+    $ps = $null
+    try {
+        $runspace = [runspacefactory]::CreateRunspace()
+        $runspace.ApartmentState = 'MTA'
+        $runspace.ThreadOptions = 'ReuseThread'
+        $runspace.Open()
+        $runspace.SessionStateProxy.SetVariable('sync', $sync)
+        $ps = [powershell]::Create()
+        $ps.Runspace = $runspace
+        [void]$ps.AddScript({
+            $ErrorActionPreference = 'Stop'
+            try {
+                . $sync.ModulePath
+                $sync.Result = Get-StcQuickCheckupReport -Settings $sync.Settings -OutputDir $sync.OutputDir
+            } catch {
+                $sync.Error = "$_"
+            } finally {
+                $sync.Done = $true
+            }
+        })
+        $handle = $ps.BeginInvoke()
+    } catch {
+        Write-StcError "Start-StcQuickCheckJob" $_
+        if ($ps) { try { $ps.Dispose() } catch { } }
+        if ($runspace) { try { $runspace.Dispose() } catch { } }
+        return $false
+    }
+
+    $script:QuickCheckJob = [pscustomobject]@{
+        PS       = $ps
+        Runspace = $runspace
+        Handle   = $handle
+        Sync     = $sync
+        Started  = [DateTime]::UtcNow
+        TimedOut = $false
+    }
+    if ($btnQuickCheckup) { $btnQuickCheckup.IsEnabled = $false }
+    if ($lblQuickCheckStatus) { $lblQuickCheckStatus.Text = 'Running...' }
+    Write-Log "Quick Check Up started in the background." "INFO"
+    return $true
+}
+
+function Show-StcQuickCheckUpPopup {
+    param([object]$Result)
+
+    if (-not $Result) { return }
+    $model = ''
+    $prop = $Result.PSObject.Properties['LaptopModel']
+    if ($prop -and $prop.Value) { $model = [string]$prop.Value }
+    if (-not $model) {
+        $prop = $Result.PSObject.Properties['Model']
+        if ($prop -and $prop.Value) { $model = [string]$prop.Value }
+    }
+    if (-not $model) { $model = 'Unknown' }
+    $bitLocker = 'off'
+    $prop = $Result.PSObject.Properties['BitLocker']
+    if ($prop -and -not [string]::IsNullOrWhiteSpace([string]$prop.Value)) { $bitLocker = [string]$prop.Value }
+    $battery = 'n/a'
+    $prop = $Result.PSObject.Properties['BatteryHealth']
+    if ($prop -and -not [string]::IsNullOrWhiteSpace([string]$prop.Value)) { $battery = [string]$prop.Value }
+    $checks = @()
+    $prop = $Result.PSObject.Properties['Checks']
+    if ($prop -and $prop.Value) { $checks = @($prop.Value) }
+
+    $dlg = New-Object System.Windows.Window
+    $dlg.Title = 'Quick Check Up'
+    $dlg.Width = 430
+    $dlg.SizeToContent = 'Height'
+    $dlg.ResizeMode = 'NoResize'
+    $dlg.WindowStartupLocation = 'CenterOwner'
+    if ($window -and $window.IsVisible) { $dlg.Owner = $window } else { $dlg.WindowStartupLocation = 'CenterScreen' }
+    $dlg.ShowInTaskbar = $false
+    $dlg.Topmost = $true
+    $dlg.Background = $brushCanvas
+    $dlg.Foreground = $brushText
+    $dlg.FontSize = 13
+
+    $scroll = New-Object System.Windows.Controls.ScrollViewer
+    $scroll.VerticalScrollBarVisibility = 'Auto'
+    $scroll.MaxHeight = 560
+    $panel = New-Object System.Windows.Controls.StackPanel
+    $panel.Margin = '16'
+
+    $title = New-Object System.Windows.Controls.TextBlock
+    $title.Text = 'Quick Check Up'
+    $title.FontSize = 17
+    $title.FontWeight = 'Bold'
+    $title.Foreground = $brushHeader
+    [void]$panel.Children.Add($title)
+
+    $meta = New-Object System.Windows.Controls.TextBlock
+    $stamp = ''
+    $prop = $Result.PSObject.Properties['GeneratedAt']
+    if ($prop) { $stamp = [string]$prop.Value }
+    $computer = ''
+    $prop = $Result.PSObject.Properties['Computer']
+    if ($prop) { $computer = [string]$prop.Value }
+    $meta.Text = (@($stamp, $computer) | Where-Object { $_ }) -join '  |  '
+    $meta.FontSize = 11
+    $meta.Foreground = $brushMuted
+    $meta.Margin = '0,2,0,0'
+    [void]$panel.Children.Add($meta)
+
+    $modelCard = New-Object System.Windows.Controls.Border
+    $modelCard.Background = $brushPanel
+    $modelCard.BorderBrush = $brushBorder
+    $modelCard.BorderThickness = '1'
+    $modelCard.CornerRadius = '6'
+    $modelCard.Padding = '10,8,10,8'
+    $modelCard.Margin = '0,10,0,8'
+    $modelPanel = New-Object System.Windows.Controls.StackPanel
+    $lblModel = New-Object System.Windows.Controls.TextBlock
+    $lblModel.Text = 'Laptop model'
+    $lblModel.FontSize = 11
+    $lblModel.Foreground = $brushMuted
+    [void]$modelPanel.Children.Add($lblModel)
+    $txtModel = New-Object System.Windows.Controls.TextBlock
+    $txtModel.Text = $model
+    $txtModel.FontSize = 15
+    $txtModel.FontWeight = 'SemiBold'
+    $txtModel.TextWrapping = 'Wrap'
+    $txtModel.Margin = '0,2,0,0'
+    [void]$modelPanel.Children.Add($txtModel)
+    $modelCard.Child = $modelPanel
+    [void]$panel.Children.Add($modelCard)
+
+    $statusCard = New-Object System.Windows.Controls.Border
+    $statusCard.Background = $brushPanel
+    $statusCard.BorderBrush = $brushBorder
+    $statusCard.BorderThickness = '1'
+    $statusCard.CornerRadius = '6'
+    $statusCard.Padding = '10,8,10,8'
+    $statusCard.Margin = '0,0,0,8'
+    $statusGrid = New-Object System.Windows.Controls.Grid
+    $c0 = New-Object System.Windows.Controls.ColumnDefinition
+    $c0.Width = New-Object System.Windows.GridLength(1, [System.Windows.GridUnitType]::Star)
+    $c1 = New-Object System.Windows.Controls.ColumnDefinition
+    $c1.Width = New-Object System.Windows.GridLength(1, [System.Windows.GridUnitType]::Star)
+    [void]$statusGrid.ColumnDefinitions.Add($c0)
+    [void]$statusGrid.ColumnDefinitions.Add($c1)
+    $lblBit = New-Object System.Windows.Controls.TextBlock
+    $lblBit.Text = 'BitLocker'
+    $lblBit.FontSize = 11
+    $lblBit.Foreground = $brushMuted
+    [System.Windows.Controls.Grid]::SetColumn($lblBit, 0)
+    [void]$statusGrid.Children.Add($lblBit)
+    $lblBat = New-Object System.Windows.Controls.TextBlock
+    $lblBat.Text = 'Battery health'
+    $lblBat.FontSize = 11
+    $lblBat.Foreground = $brushMuted
+    [System.Windows.Controls.Grid]::SetColumn($lblBat, 1)
+    [void]$statusGrid.Children.Add($lblBat)
+    $valBit = New-Object System.Windows.Controls.TextBlock
+    $valBit.Text = $bitLocker
+    $valBit.FontSize = 14
+    $valBit.FontWeight = 'SemiBold'
+    $valBit.Margin = '0,2,0,0'
+    [System.Windows.Controls.Grid]::SetColumn($valBit, 0)
+    [System.Windows.Controls.Grid]::SetRow($valBit, 1)
+    [void]$statusGrid.Children.Add($valBit)
+    $valBat = New-Object System.Windows.Controls.TextBlock
+    $valBat.Text = $battery
+    $valBat.FontSize = 14
+    $valBat.FontWeight = 'SemiBold'
+    $valBat.Margin = '0,2,0,0'
+    [System.Windows.Controls.Grid]::SetColumn($valBat, 1)
+    [System.Windows.Controls.Grid]::SetRow($valBat, 1)
+    [void]$statusGrid.Children.Add($valBat)
+    $r1 = New-Object System.Windows.Controls.RowDefinition
+    $r1.Height = [System.Windows.GridLength]::Auto
+    $r2 = New-Object System.Windows.Controls.RowDefinition
+    $r2.Height = [System.Windows.GridLength]::Auto
+    [void]$statusGrid.RowDefinitions.Add($r1)
+    [void]$statusGrid.RowDefinitions.Add($r2)
+    $statusCard.Child = $statusGrid
+    [void]$panel.Children.Add($statusCard)
+
+    $checksCard = New-Object System.Windows.Controls.Border
+    $checksCard.Background = $brushPanel
+    $checksCard.BorderBrush = $brushBorder
+    $checksCard.BorderThickness = '1'
+    $checksCard.CornerRadius = '6'
+    $checksCard.Padding = '10,8,10,8'
+    $checksPanel = New-Object System.Windows.Controls.StackPanel
+    $lblChecks = New-Object System.Windows.Controls.TextBlock
+    $lblChecks.Text = 'Checks'
+    $lblChecks.FontSize = 11
+    $lblChecks.FontWeight = 'SemiBold'
+    $lblChecks.Foreground = $brushMuted
+    $lblChecks.Margin = '0,0,0,4'
+    [void]$checksPanel.Children.Add($lblChecks)
+
+    foreach ($check in $checks) {
+        if (-not $check) { continue }
+        $name = ''
+        $nameProp = $check.PSObject.Properties['Name']
+        if ($nameProp) { $name = [string]$nameProp.Value }
+        $status = 'error'
+        $statusProp = $check.PSObject.Properties['Status']
+        if ($statusProp -and [string]$statusProp.Value -eq 'ok!') { $status = 'ok!' }
+        $detail = ''
+        $detailProp = $check.PSObject.Properties['Detail']
+        if ($detailProp) { $detail = [string]$detailProp.Value }
+
+        $row = New-Object System.Windows.Controls.Grid
+        $row.Margin = '0,2,0,2'
+        $row.ToolTip = $(if ($detail) { "$name : $detail" } else { $name })
+        $rc0 = New-Object System.Windows.Controls.ColumnDefinition
+        $rc0.Width = New-Object System.Windows.GridLength(1, [System.Windows.GridUnitType]::Star)
+        $rc1 = New-Object System.Windows.Controls.ColumnDefinition
+        $rc1.Width = [System.Windows.GridLength]::Auto
+        [void]$row.ColumnDefinitions.Add($rc0)
+        [void]$row.ColumnDefinitions.Add($rc1)
+        $lblName = New-Object System.Windows.Controls.TextBlock
+        $lblName.Text = $name
+        $lblName.FontSize = 12
+        $lblName.Foreground = $brushText
+        $lblName.VerticalAlignment = 'Center'
+        [System.Windows.Controls.Grid]::SetColumn($lblName, 0)
+        [void]$row.Children.Add($lblName)
+        $lblStatus = New-Object System.Windows.Controls.TextBlock
+        $lblStatus.Text = $status
+        $lblStatus.FontSize = 12
+        $lblStatus.FontWeight = 'Bold'
+        if ($status -eq 'ok!') { $lblStatus.Foreground = $brushHeader } else { $lblStatus.Foreground = $brushDanger }
+        $lblStatus.Margin = '10,0,0,0'
+        [System.Windows.Controls.Grid]::SetColumn($lblStatus, 1)
+        [void]$row.Children.Add($lblStatus)
+        [void]$checksPanel.Children.Add($row)
+    }
+    $checksCard.Child = $checksPanel
+    [void]$panel.Children.Add($checksCard)
+
+    $btnRow = New-Object System.Windows.Controls.StackPanel
+    $btnRow.Orientation = 'Horizontal'
+    $btnRow.HorizontalAlignment = 'Right'
+    $btnRow.Margin = '0,12,0,0'
+    $btnCopy = New-Object System.Windows.Controls.Button
+    $btnCopy.Content = 'Copy Report'
+    $btnCopy.Width = 112
+    $btnCopy.Margin = '0,0,8,0'
+    if ($secondaryButtonStyle) { $btnCopy.Style = $secondaryButtonStyle }
+    $reportText = ''
+    $prop = $Result.PSObject.Properties['Report']
+    if ($prop) { $reportText = [string]$prop.Value }
+    $btnCopy.Tag = $reportText
+    $btnCopy.Add_Click({
+        if (-not $btnCopy.Tag) { return }
+        try {
+            [System.Windows.Clipboard]::SetText([string]$btnCopy.Tag)
+            Write-Log 'Quick Check Up report copied to clipboard.' 'INFO'
+        } catch {
+            Write-Log "Could not copy Quick Check Up report: $_" 'ERROR'
+        }
+    })
+    [void]$btnRow.Children.Add($btnCopy)
+    $btnClose = New-Object System.Windows.Controls.Button
+    $btnClose.Content = 'Close'
+    $btnClose.Width = 84
+    if ($primaryButtonStyle) { $btnClose.Style = $primaryButtonStyle }
+    $btnClose.IsDefault = $true
+    $btnClose.IsCancel = $true
+    $btnClose.Add_Click({ $dlg.Close() })
+    [void]$btnRow.Children.Add($btnClose)
+    [void]$panel.Children.Add($btnRow)
+
+    $scroll.Content = $panel
+    $dlg.Content = $scroll
+    $dlg.Add_Loaded({
+        try { $dlg.Activate() | Out-Null } catch { }
+    })
+    [void]$dlg.ShowDialog()
+}
+
+function Update-StcQuickCheckJob {
+    if (-not $script:QuickCheckJob) { return }
+    $job = $script:QuickCheckJob
+
+    if (-not $job.Handle.IsCompleted) {
+        $elapsed = ([DateTime]::UtcNow - $job.Started).TotalSeconds
+        if ($elapsed -ge 120) {
+            Write-Log "Quick Check Up passed 120 s; abandoning the worker." "ERROR"
+            $script:QuickCheckJob = $null
+            if ($btnQuickCheckup) { $btnQuickCheckup.IsEnabled = $true }
+            if ($lblQuickCheckStatus) { $lblQuickCheckStatus.Text = 'Timed out' }
+            try { $job.PS.Dispose() } catch { }
+            try { $job.Runspace.Dispose() } catch { }
+            Update-StcHandover
+        }
+        return
+    }
+
+    try {
+        [void]$job.PS.EndInvoke($job.Handle)
+    } catch {
+        if (-not $job.Sync.Error) { $job.Sync.Error = "$_" }
+    }
+    try { $job.PS.Dispose() } catch { }
+    try { $job.Runspace.Dispose() } catch { }
+    $script:QuickCheckJob = $null
+    if ($btnQuickCheckup) { $btnQuickCheckup.IsEnabled = $true }
+
+    if ($job.Sync.Error) {
+        $errorText = [string]$job.Sync.Error
+        if ($lblQuickCheckStatus) { $lblQuickCheckStatus.Text = 'Failed' }
+        Write-Log "Quick Check Up failed: $errorText" "ERROR"
+        Update-StcHandover
+        return
+    }
+
+    $result = $job.Sync.Result
+    if (-not $result) {
+        if ($lblQuickCheckStatus) { $lblQuickCheckStatus.Text = 'No result' }
+        Write-Log "Quick Check Up returned no result." "ERROR"
+        Update-StcHandover
+        return
+    }
+
+    $script:LastQuickCheck = $result
+    if ($lblQuickCheckStatus) { $lblQuickCheckStatus.Text = 'Completed ' + (Get-Date -Format 'HH:mm:ss') }
+    if ($result.SavedPath) {
+        Write-Log "Quick Check Up completed; saved to $($result.SavedPath)." "SUCCESS"
+    } else {
+        Write-Log "Quick Check Up completed (report file could not be saved)." "SUCCESS"
+    }
+    Update-StcHandover
+    Show-StcQuickCheckUpPopup -Result $result
+}
+
+function Update-StcHandover {
+    if (-not $txtHandover) { return }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine('STC WinUtil Handover Summary')
+    [void]$sb.AppendLine('Generated: ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
+    [void]$sb.AppendLine('')
+
+    [void]$sb.AppendLine('[Quick Check Up]')
+    if ($script:LastQuickCheck -and $script:LastQuickCheck.Report) {
+        [void]$sb.AppendLine([string]$script:LastQuickCheck.Report)
+    } else {
+        [void]$sb.AppendLine('Not run yet. Click Run Quick Check Up.')
+    }
+    [void]$sb.AppendLine('')
+
+    [void]$sb.AppendLine('[Installed This Session]')
+    if ($script:SessionInstalledApps.Count -eq 0) {
+        [void]$sb.AppendLine('None')
+    } else {
+        foreach ($name in $script:SessionInstalledApps) { [void]$sb.AppendLine('- ' + [string]$name) }
+    }
+    [void]$sb.AppendLine('')
+
+    [void]$sb.AppendLine('[Tweaks Applied This Session]')
+    if ($script:SessionTweaksApplied.Count -eq 0) {
+        [void]$sb.AppendLine('None')
+    } else {
+        foreach ($name in $script:SessionTweaksApplied) { [void]$sb.AppendLine('- ' + [string]$name) }
+    }
+    if ($script:SessionTweaksReverted.Count -gt 0) {
+        [void]$sb.AppendLine('')
+        [void]$sb.AppendLine('[Tweaks Reverted This Session]')
+        foreach ($name in $script:SessionTweaksReverted) { [void]$sb.AppendLine('- ' + [string]$name) }
+    }
+    [void]$sb.AppendLine('')
+
+    [void]$sb.AppendLine('[Backup Status]')
+    $backupRoot = ''
+    $backupCount = 0
+    $recentBackups = ''
+    try {
+        $backupRoot = Get-TweakBackupRoot
+        $files = @(Get-ChildItem -LiteralPath $backupRoot -Filter '*.json' -File -ErrorAction SilentlyContinue |
+                   Sort-Object LastWriteTime -Descending)
+        $backupCount = $files.Count
+        if ($backupCount -gt 0) {
+            $recentBackups = (($files | Select-Object -First 5 | ForEach-Object { $_.BaseName }) -join ', ')
+        }
+    } catch { }
+    [void]$sb.AppendLine("Tweak backups : $backupCount saved")
+    if ($backupRoot) { [void]$sb.AppendLine("Location      : $backupRoot") }
+    if ($recentBackups) { [void]$sb.AppendLine("Recent        : $recentBackups") }
+    [void]$sb.AppendLine('Restore point : ' + [string]$script:LastRestorePointStatus)
+    if ($script:LastQuickCheck -and $script:LastQuickCheck.SavedPath) {
+        [void]$sb.AppendLine('CheckUp report: ' + [string]$script:LastQuickCheck.SavedPath)
+    }
+
+    $txtHandover.Text = $sb.ToString().TrimEnd()
+    try {
+        if ($lblHandoverStatus) { $lblHandoverStatus.Text = 'Updated ' + (Get-Date -Format 'HH:mm:ss') }
+    } catch { }
+}
+
+$toolkitTimer = New-Object System.Windows.Threading.DispatcherTimer
+$toolkitTimer.Interval = [TimeSpan]::FromMilliseconds(250)
+$toolkitTimer.Add_Tick({
+    Update-StcHardwareJob
+    Update-StcQuickCheckJob
+})
+$toolkitTimer.Start()
+
+# Event Binding: Quick Check Up / Handover clipboard actions
+$btnQuickCheckup.Add_Click({
+    [void](Start-StcQuickCheckJob)
+})
+$btnCopyHandover.Add_Click({
+    $text = ''
+    if ($txtHandover) { $text = [string]$txtHandover.Text }
+    if ([string]::IsNullOrWhiteSpace($text)) {
+        Write-Log "Handover summary is empty." "WARN"
+        return
+    }
+    try {
+        [System.Windows.Clipboard]::SetText($text)
+        if ($lblHandoverStatus) { $lblHandoverStatus.Text = 'Handover copied ' + (Get-Date -Format 'HH:mm:ss') }
+        Write-Log "Handover summary copied to clipboard." "INFO"
+    } catch {
+        Write-Log "Could not copy Handover summary: $_" "ERROR"
+    }
 })
 
-# Event Binding: Microsoft Activation Scripts (MAS) via get.activated.win
-$btnMasActivate.Add_Click({
+Initialize-StcRepairToolkit
+Update-StcHandover
+
+# Microsoft Activation Scripts (MAS) via get.activated.win
+function Start-StcMasActivation {
     $isAdmin = Test-TweakAdmin
     Write-Log "MAS requested (elevated=$isAdmin)." "INFO"
 
@@ -3052,7 +3616,7 @@ $btnMasActivate.Add_Click({
             "MAS could not start.`n`nIf WinUtil is not running as administrator, Windows can deny the elevation prompt. Ask for an admin account, then retry.`n`nIf it is already elevated, check that antivirus or application control is not blocking PowerShell. The Execution Log has the exact error.",
             "STC WinUtil", "OK", "Warning") | Out-Null
     }
-})
+}
 
 if (-not (Test-TweakAdmin)) {
     Write-Log "Not running as administrator. Tweaks marked 'Requires admin' will fail until the app is elevated." "WARN"

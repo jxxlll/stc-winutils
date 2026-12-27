@@ -616,60 +616,130 @@
             <!-- Tools Tab -->
             <TabItem Header="Repair &amp; Tools">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16">
-                        <TextBlock Text="Quick Share Access"
-                                   FontSize="18" FontWeight="Bold"
-                                   Margin="0,0,0,12"
-                                   Foreground="{StaticResource StcMint}"/>
-                        <WrapPanel Margin="0,0,0,15">
-                            <Button x:Name="btnShareSoftware" Content="Software"
-                                    Width="160" Height="38" Margin="0,0,12,12"/>
-                            <Button x:Name="btnShareMac" Content="Mac Software"
-                                    Width="160" Height="38" Margin="0,0,12,12"/>
-                            <Button x:Name="btnShareBackups" Content="Backups"
-                                    Width="160" Height="38" Margin="0,0,12,12"/>
-                            <Button x:Name="btnShareGames" Content="Games"
-                                    Width="160" Height="38" Margin="0,0,12,12"/>
-                            <Button x:Name="btnShareTesting" Content="Testing Tools"
-                                    Width="160" Height="38" Margin="0,0,12,12"
-                                    ToolTip="Opens the Testing folder on the configured tools share (hardware stress tools)."/>
-                        </WrapPanel>
+                    <StackPanel Margin="14,12,14,12">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="Quick Share Access"
+                                       FontSize="16" FontWeight="Bold"
+                                       Foreground="{StaticResource StcMint}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,12,0"/>
+                            <Button x:Name="btnShareSoftware" Content="&#xE71D;"
+                                    Width="40" Height="34" Margin="0,0,8,0" Padding="0"
+                                    FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                    Style="{StaticResource StcSecondaryButton}"
+                                    AutomationProperties.Name="Open Software share"
+                                    ToolTip="Open the Software share (SMB)"/>
+                            <Button x:Name="btnShareBackups" Content="&#xE74E;"
+                                    Width="40" Height="34" Margin="0,0,8,0" Padding="0"
+                                    FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                    Style="{StaticResource StcSecondaryButton}"
+                                    AutomationProperties.Name="Open Backups share"
+                                    ToolTip="Open the Backups share (SMB)"/>
+                            <Button x:Name="btnShareGames" Content="&#xE7FC;"
+                                    Width="40" Height="34" Margin="0,0,8,0" Padding="0"
+                                    FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                    Style="{StaticResource StcSecondaryButton}"
+                                    AutomationProperties.Name="Open Games share"
+                                    ToolTip="Open the Games share (SMB)"/>
+                            <Button x:Name="btnShareTesting" Content="&#xE9D9;"
+                                    Width="40" Height="34" Margin="0,0,8,0" Padding="0"
+                                    FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                    Style="{StaticResource StcSecondaryButton}"
+                                    AutomationProperties.Name="Open Testing Tools share"
+                                    ToolTip="Open the Testing Tools folder on the tools share; falls back to the HTTP mirror"/>
+                        </StackPanel>
 
-                        <TextBlock Text="Local Repair &amp; Diagnostic Tools"
-                                   FontSize="18" FontWeight="Bold"
-                                   Margin="0,10,0,15"
-                                   Foreground="{StaticResource StcMint}"/>
-                        <Button x:Name="btnMountNetwork"
-                                Content="Mount Network Storage"
-                                Width="260" Height="38"
-                                HorizontalAlignment="Left"
-                                Margin="0,0,0,12"
-                                Style="{StaticResource StcSecondaryButton}"/>
-                        <Button x:Name="btnOpenSDI"
-                                Content="Open Snappy Driver Installer"
-                                Width="260" Height="38"
-                                HorizontalAlignment="Left"
-                                Margin="0,0,0,12"
-                                Style="{StaticResource StcSecondaryButton}"/>
-                        <Button x:Name="btnInstallOffice2024"
-                                Content="Install Office LTSC 2024 (SMB)"
-                                Width="260" Height="38"
-                                HorizontalAlignment="Left"
-                                Margin="0,0,0,12"
-                                ToolTip="Runs setup.exe /configure from \\server\SOFTWARE\OFFICE_LTSC2024. No ISO download or mount."
-                                Style="{StaticResource StcSecondaryButton}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="Repair &amp; Diagnostic Toolkit"
+                                       FontSize="16" FontWeight="Bold"
+                                       Foreground="{StaticResource StcMint}"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock x:Name="lblToolkitStatus"
+                                       Text=""
+                                       FontSize="11"
+                                       Foreground="{StaticResource StcMuted}"
+                                       VerticalAlignment="Center"
+                                       Margin="12,0,8,0"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
 
-                        <TextBlock Text="Windows &amp; Office Activation"
-                                   FontSize="18" FontWeight="Bold"
-                                   Margin="0,10,0,15"
-                                   Foreground="{StaticResource StcMint}"/>
-                        <Button x:Name="btnMasActivate"
-                                Content="Aktivasi Windows/Office (MAS)"
-                                Width="260" Height="38"
-                                HorizontalAlignment="Left"
-                                Margin="0,0,0,12"
-                                ToolTip="Runs irm https://get.activated.win | iex in a new PowerShell window. Requires internet; use only where the owner accepts the risk."
-                                Style="{StaticResource StcSecondaryButton}"/>
+                        <WrapPanel x:Name="pnlHardwareTools" Margin="0,0,0,4"/>
+
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0"
+                                               Text="Quick Check Up"
+                                               FontSize="16" FontWeight="Bold"
+                                               Foreground="{StaticResource StcMint}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1"
+                                               x:Name="lblQuickCheckStatus"
+                                               Text="Idle"
+                                               FontSize="11"
+                                               Foreground="{StaticResource StcMuted}"
+                                               VerticalAlignment="Center"
+                                               Margin="10,0,6,0"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <Button Grid.Column="2"
+                                            x:Name="btnQuickCheckup"
+                                            Content="Run Quick Check Up"
+                                            Width="150" Height="30"
+                                            ToolTip="Collects laptop model, checked diagnostics, BitLocker, battery health, disks and SMB status in the background, then opens a compact summary."/>
+                                </Grid>
+                                <TextBlock Text="Runs in the background and opens a compact popup with the laptop model, check results, BitLocker status and battery health."
+                                           FontSize="11"
+                                           Foreground="{StaticResource StcMuted}"
+                                           TextWrapping="Wrap"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0"
+                                               Text="Handover"
+                                               FontSize="16" FontWeight="Bold"
+                                               Foreground="{StaticResource StcMint}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1"
+                                               x:Name="lblHandoverStatus"
+                                               Text="Ready"
+                                               FontSize="11"
+                                               Foreground="{StaticResource StcMuted}"
+                                               VerticalAlignment="Center"
+                                               Margin="10,0,6,0"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <Button Grid.Column="2"
+                                            x:Name="btnCopyHandover"
+                                            Content="Copy Summary"
+                                            Width="112" Height="30"
+                                            Style="{StaticResource StcSecondaryButton}"
+                                            ToolTip="Copy the complete handover summary to the clipboard."/>
+                                </Grid>
+                                <TextBox x:Name="txtHandover"
+                                         Height="150"
+                                         AcceptsReturn="True" IsReadOnly="True"
+                                         TextWrapping="NoWrap"
+                                         VerticalScrollBarVisibility="Auto"
+                                         HorizontalScrollBarVisibility="Auto"
+                                         FontFamily="Consolas" FontSize="11"/>
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

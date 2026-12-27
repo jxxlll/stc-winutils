@@ -25,29 +25,11 @@ if ($script:LauncherTraceEnabled) {
 }
 
 # The `win` bootstrap sets STC_BASE_URL before calling this script.  BaseUrl is
-# the portless entrypoint on the ZimaOS gateway; FallbackBaseUrl is the direct
-# nginx port, used when mDNS / the gateway is unavailable.  When the script is
-# run from disk instead, fall back to the neighbouring settings.json.
+# the selected mirror; FallbackBaseUrl is the paired mirror.  UAC elevation
+# (ShellExecute runas) does not inherit those variables, so prefer the fresh
+# bootstrap.json written by win over a possibly stale settings.json cache.
 $base = [string]$env:STC_BASE_URL
 $fallbackBase = [string]$env:STC_FALLBACK_BASE_URL
-if (-not $base -or -not $fallbackBase) {
-    $settingsCandidates = @()
-    if ($PSScriptRoot) { $settingsCandidates += (Join-Path $PSScriptRoot 'settings.json') }
-    $settingsCandidates += (Join-Path $env:TEMP 'stcwinutils\settings.json')
-    foreach ($candidate in $settingsCandidates) {
-        if (Test-Path -LiteralPath $candidate) {
-            try {
-                $settings = Get-Content -LiteralPath $candidate -Raw | ConvertFrom-Json
-                if (-not $base) { $base = [string]$settings.BaseUrl }
-                if (-not $fallbackBase) { $fallbackBase = [string]$settings.FallbackBaseUrl }
-                break
-            } catch { }
-        }
-    }
-}
-# UAC elevation (ShellExecute runas) does not reliably inherit STC_BASE_URL.
-# win writes bootstrap.json beside this script before the elevated relaunch, so
-# recover the mirror there when settings.json is not downloaded yet.
 if (-not $base -or -not $fallbackBase) {
     $bootstrapCandidates = @()
     if ($PSScriptRoot) { $bootstrapCandidates += (Join-Path $PSScriptRoot 'bootstrap.json') }
@@ -58,6 +40,21 @@ if (-not $base -or -not $fallbackBase) {
             $bootstrap = Get-Content -LiteralPath $candidate -Raw | ConvertFrom-Json
             if (-not $base -and $bootstrap.Base) { $base = [string]$bootstrap.Base }
             if (-not $fallbackBase -and $bootstrap.Fallback) { $fallbackBase = [string]$bootstrap.Fallback }
+            break
+        } catch { }
+    }
+}
+if ($base -and -not $fallbackBase) { $fallbackBase = $base }
+if (-not $base) {
+    $settingsCandidates = @()
+    if ($PSScriptRoot) { $settingsCandidates += (Join-Path $PSScriptRoot 'settings.json') }
+    $settingsCandidates += (Join-Path $env:TEMP 'stcwinutils\settings.json')
+    foreach ($candidate in ($settingsCandidates | Select-Object -Unique)) {
+        if (-not (Test-Path -LiteralPath $candidate)) { continue }
+        try {
+            $settings = Get-Content -LiteralPath $candidate -Raw | ConvertFrom-Json
+            if (-not $base) { $base = [string]$settings.BaseUrl }
+            if (-not $fallbackBase) { $fallbackBase = [string]$settings.FallbackBaseUrl }
             break
         } catch { }
     }
@@ -150,6 +147,8 @@ $files = @(
     "settings.json",
     "modules\tweaks-engine.ps1",
     "modules\install-common.ps1",
+    "modules\hardware-tools.ps1",
+    "modules\quick-checkup.ps1",
     "Assets\icon.png"
 )
 
