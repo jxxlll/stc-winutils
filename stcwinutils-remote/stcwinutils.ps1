@@ -226,9 +226,6 @@ $pnlHardwareTools = $window.FindName("pnlHardwareTools")
 $lblToolkitStatus = $window.FindName("lblToolkitStatus")
 $btnQuickCheckup = $window.FindName("btnQuickCheckup")
 $lblQuickCheckStatus = $window.FindName("lblQuickCheckStatus")
-$txtHandover = $window.FindName("txtHandover")
-$lblHandoverStatus = $window.FindName("lblHandoverStatus")
-$btnCopyHandover = $window.FindName("btnCopyHandover")
 $pbDownload = $window.FindName("pbDownload")
 $lblProgress = $window.FindName("lblProgress")
 $lblProgressDetail = $window.FindName("lblProgressDetail")
@@ -265,7 +262,7 @@ $script:ActiveSmbHost = $null
 $script:SmbJob = $null
 $script:SmbButtons = @($btnShareSoftware, $btnShareBackups, $btnShareGames, $btnShareTesting)
 $script:SmbWatchdogSeconds = 60
-# Repair & Diagnostic Toolkit / Quick Check Up / Handover state.
+# Repair & Diagnostic Toolkit / Quick Check Up state.
 $script:HardwareTools = @()
 $script:HardwareState = @{}
 $script:HardwareButtons = New-Object System.Collections.ArrayList
@@ -458,7 +455,6 @@ $logTimer.Add_Tick({
         $script:ProgressState.Indeterminate = $false
         Set-DownloadProgress -Percent 100 -Text 'Done' -Indeterminate $false
         $script:LastProgressKey = "100|False|Done|"
-        if (Get-Command Update-StcHandover -ErrorAction SilentlyContinue) { Update-StcHandover }
     }
 })
 $logTimer.Start()
@@ -1378,7 +1374,6 @@ $btnApplyTweaks.Add_Click({
                 "STC WinUtil", "YesNo", "Warning")
             if ($answer -ne [System.Windows.MessageBoxResult]::Yes) {
                 Write-Log "Tweaks cancelled." "WARN"
-                Update-StcHandover
                 return
             }
         }
@@ -1413,7 +1408,6 @@ $btnApplyTweaks.Add_Click({
 
     $summary = "Tweaks completed: $applied applied, $failed failed."
     if ($failed -gt 0) { Write-Log $summary "WARN" } else { Write-Log $summary "SUCCESS" }
-    Update-StcHandover
 })
 
 # Event Binding: Undo Tweaks
@@ -1470,7 +1464,6 @@ $btnUndoTweaks.Add_Click({
 
     $summary = "Undo completed: $reverted reverted, $failed failed."
     if ($failed -gt 0) { Write-Log $summary "WARN" } else { Write-Log $summary "SUCCESS" }
-    Update-StcHandover
 })
 
 # ---------------------------------------------------------------------------
@@ -2825,16 +2818,37 @@ function Initialize-StcRepairToolkit {
 
     foreach ($tool in @($script:HardwareTools)) {
         $btn = New-Object System.Windows.Controls.Button
-        $btn.Width = 40
-        $btn.Height = 36
-        $btn.Margin = "0,0,6,6"
-        $btn.Padding = New-Object System.Windows.Thickness(0)
+        $btn.Width = 104
+        $btn.MinHeight = 78
+        $btn.Margin = "0,0,10,10"
+        $btn.Padding = New-Object System.Windows.Thickness(10, 8, 10, 8)
         $btn.Style = $secondaryButtonStyle
-        $btn.FontFamily = New-Object System.Windows.Media.FontFamily("Segoe MDL2 Assets")
-        $btn.FontSize = 16
+        $btn.HorizontalContentAlignment = 'Center'
+        $btn.VerticalContentAlignment = 'Center'
+        $tilePanel = New-Object System.Windows.Controls.StackPanel
+        $tilePanel.Orientation = 'Vertical'
+        $tilePanel.HorizontalAlignment = 'Center'
+        $tilePanel.VerticalAlignment = 'Center'
+        $iconBlock = New-Object System.Windows.Controls.TextBlock
         $icon = [string]$tool.Icon
         if ([string]::IsNullOrWhiteSpace($icon)) { $icon = [string][char]0xE7B8 }
-        $btn.Content = $icon
+        $iconBlock.Text = $icon
+        $iconBlock.FontFamily = New-Object System.Windows.Media.FontFamily("Segoe MDL2 Assets")
+        $iconBlock.FontSize = 19
+        $iconBlock.HorizontalAlignment = 'Center'
+        $iconBlock.TextAlignment = 'Center'
+        [void]$tilePanel.Children.Add($iconBlock)
+        $nameBlock = New-Object System.Windows.Controls.TextBlock
+        $nameBlock.Text = [string]$tool.Name
+        $nameBlock.FontFamily = New-Object System.Windows.Media.FontFamily("Segoe UI")
+        $nameBlock.FontSize = 11
+        $nameBlock.FontWeight = 'SemiBold'
+        $nameBlock.TextAlignment = 'Center'
+        $nameBlock.TextWrapping = 'Wrap'
+        $nameBlock.Margin = '0,5,0,0'
+        $nameBlock.MaxWidth = 84
+        [void]$tilePanel.Children.Add($nameBlock)
+        $btn.Content = $tilePanel
         $btn.Tag = [string]$tool.Id
         $btn.ToolTip = [string]$tool.Name
         $btn.Add_Click({
@@ -3054,6 +3068,13 @@ function Start-StcHardwareToolLaunch {
         return
     }
 
+    $hasCacheSource = (-not [string]::IsNullOrWhiteSpace($tool.Url)) -or (-not [string]::IsNullOrWhiteSpace($tool.HttpPath))
+    if ($tool.Cache -and $hasCacheSource) {
+        Write-Log "Caching $($tool.Name) locally..." "INFO"
+        [void](Start-StcHardwareWorkerJob -ToolId $ToolId -Mode 'update' -LaunchAfter:$true)
+        return
+    }
+
     $hasShare = (-not [string]::IsNullOrWhiteSpace($tool.ShareKey)) -and ($tool.File -or $tool.Glob)
     if ($hasShare) {
         $share = Get-StcHardwareToolShareName -Tool $tool -Settings $script:Settings
@@ -3111,7 +3132,7 @@ function Start-StcHardwareToolLaunch {
 }
 
 # ---------------------------------------------------------------------------
-# Quick Check Up (background collector) and Handover summary
+# Quick Check Up (background collector)
 # ---------------------------------------------------------------------------
 function Start-StcQuickCheckJob {
     if ($script:QuickCheckJob) {
@@ -3191,19 +3212,22 @@ function Show-StcQuickCheckUpPopup {
         if ($prop -and $prop.Value) { $model = [string]$prop.Value }
     }
     if (-not $model) { $model = 'Unknown' }
-    $bitLocker = 'off'
-    $prop = $Result.PSObject.Properties['BitLocker']
-    if ($prop -and -not [string]::IsNullOrWhiteSpace([string]$prop.Value)) { $bitLocker = [string]$prop.Value }
-    $battery = 'n/a'
-    $prop = $Result.PSObject.Properties['BatteryHealth']
-    if ($prop -and -not [string]::IsNullOrWhiteSpace([string]$prop.Value)) { $battery = [string]$prop.Value }
-    $checks = @()
-    $prop = $Result.PSObject.Properties['Checks']
-    if ($prop -and $prop.Value) { $checks = @($prop.Value) }
+    $getValue = {
+        param([string]$Name)
+        $prop = $Result.PSObject.Properties[$Name]
+        if ($prop -and -not [string]::IsNullOrWhiteSpace([string]$prop.Value)) { return [string]$prop.Value }
+        return 'n/a'
+    }
+    $cpu = & $getValue 'Cpu'
+    $gpu = & $getValue 'Gpu'
+    $ram = & $getValue 'Ram'
+    $storage = & $getValue 'Storage'
+    $battery = & $getValue 'BatteryHealth'
+    $wlan = & $getValue 'Wlan'
 
     $dlg = New-Object System.Windows.Window
     $dlg.Title = 'Quick Check Up'
-    $dlg.Width = 430
+    $dlg.Width = 470
     $dlg.SizeToContent = 'Height'
     $dlg.ResizeMode = 'NoResize'
     $dlg.WindowStartupLocation = 'CenterOwner'
@@ -3268,7 +3292,7 @@ function Show-StcQuickCheckUpPopup {
     $statusCard.BorderBrush = $brushBorder
     $statusCard.BorderThickness = '1'
     $statusCard.CornerRadius = '6'
-    $statusCard.Padding = '10,8,10,8'
+    $statusCard.Padding = '10,8,10,4'
     $statusCard.Margin = '0,0,0,8'
     $statusGrid = New-Object System.Windows.Controls.Grid
     $c0 = New-Object System.Windows.Controls.ColumnDefinition
@@ -3277,98 +3301,40 @@ function Show-StcQuickCheckUpPopup {
     $c1.Width = New-Object System.Windows.GridLength(1, [System.Windows.GridUnitType]::Star)
     [void]$statusGrid.ColumnDefinitions.Add($c0)
     [void]$statusGrid.ColumnDefinitions.Add($c1)
-    $lblBit = New-Object System.Windows.Controls.TextBlock
-    $lblBit.Text = 'BitLocker'
-    $lblBit.FontSize = 11
-    $lblBit.Foreground = $brushMuted
-    [System.Windows.Controls.Grid]::SetColumn($lblBit, 0)
-    [void]$statusGrid.Children.Add($lblBit)
-    $lblBat = New-Object System.Windows.Controls.TextBlock
-    $lblBat.Text = 'Battery health'
-    $lblBat.FontSize = 11
-    $lblBat.Foreground = $brushMuted
-    [System.Windows.Controls.Grid]::SetColumn($lblBat, 1)
-    [void]$statusGrid.Children.Add($lblBat)
-    $valBit = New-Object System.Windows.Controls.TextBlock
-    $valBit.Text = $bitLocker
-    $valBit.FontSize = 14
-    $valBit.FontWeight = 'SemiBold'
-    $valBit.Margin = '0,2,0,0'
-    [System.Windows.Controls.Grid]::SetColumn($valBit, 0)
-    [System.Windows.Controls.Grid]::SetRow($valBit, 1)
-    [void]$statusGrid.Children.Add($valBit)
-    $valBat = New-Object System.Windows.Controls.TextBlock
-    $valBat.Text = $battery
-    $valBat.FontSize = 14
-    $valBat.FontWeight = 'SemiBold'
-    $valBat.Margin = '0,2,0,0'
-    [System.Windows.Controls.Grid]::SetColumn($valBat, 1)
-    [System.Windows.Controls.Grid]::SetRow($valBat, 1)
-    [void]$statusGrid.Children.Add($valBat)
-    $r1 = New-Object System.Windows.Controls.RowDefinition
-    $r1.Height = [System.Windows.GridLength]::Auto
-    $r2 = New-Object System.Windows.Controls.RowDefinition
-    $r2.Height = [System.Windows.GridLength]::Auto
-    [void]$statusGrid.RowDefinitions.Add($r1)
-    [void]$statusGrid.RowDefinitions.Add($r2)
+    for ($rowIndex = 0; $rowIndex -lt 3; $rowIndex++) {
+        $rowDef = New-Object System.Windows.Controls.RowDefinition
+        $rowDef.Height = [System.Windows.GridLength]::Auto
+        [void]$statusGrid.RowDefinitions.Add($rowDef)
+    }
+    $statusItems = @(
+        @{ Label = 'CPU'; Value = $cpu },
+        @{ Label = 'GPU'; Value = $gpu },
+        @{ Label = 'RAM'; Value = $ram },
+        @{ Label = 'STORAGE'; Value = $storage },
+        @{ Label = 'BATTERY HEALTH'; Value = $battery },
+        @{ Label = 'WLAN'; Value = $wlan }
+    )
+    for ($i = 0; $i -lt $statusItems.Count; $i++) {
+        $cell = New-Object System.Windows.Controls.StackPanel
+        $cell.Margin = '0,0,10,8'
+        $lbl = New-Object System.Windows.Controls.TextBlock
+        $lbl.Text = [string]$statusItems[$i].Label
+        $lbl.FontSize = 11
+        $lbl.Foreground = $brushMuted
+        [void]$cell.Children.Add($lbl)
+        $val = New-Object System.Windows.Controls.TextBlock
+        $val.Text = [string]$statusItems[$i].Value
+        $val.FontSize = 14
+        $val.FontWeight = 'SemiBold'
+        $val.TextWrapping = 'Wrap'
+        $val.Margin = '0,2,0,0'
+        [void]$cell.Children.Add($val)
+        [System.Windows.Controls.Grid]::SetColumn($cell, ($i % 2))
+        [System.Windows.Controls.Grid]::SetRow($cell, [int][math]::Floor($i / 2))
+        [void]$statusGrid.Children.Add($cell)
+    }
     $statusCard.Child = $statusGrid
     [void]$panel.Children.Add($statusCard)
-
-    $checksCard = New-Object System.Windows.Controls.Border
-    $checksCard.Background = $brushPanel
-    $checksCard.BorderBrush = $brushBorder
-    $checksCard.BorderThickness = '1'
-    $checksCard.CornerRadius = '6'
-    $checksCard.Padding = '10,8,10,8'
-    $checksPanel = New-Object System.Windows.Controls.StackPanel
-    $lblChecks = New-Object System.Windows.Controls.TextBlock
-    $lblChecks.Text = 'Checks'
-    $lblChecks.FontSize = 11
-    $lblChecks.FontWeight = 'SemiBold'
-    $lblChecks.Foreground = $brushMuted
-    $lblChecks.Margin = '0,0,0,4'
-    [void]$checksPanel.Children.Add($lblChecks)
-
-    foreach ($check in $checks) {
-        if (-not $check) { continue }
-        $name = ''
-        $nameProp = $check.PSObject.Properties['Name']
-        if ($nameProp) { $name = [string]$nameProp.Value }
-        $status = 'error'
-        $statusProp = $check.PSObject.Properties['Status']
-        if ($statusProp -and [string]$statusProp.Value -eq 'ok!') { $status = 'ok!' }
-        $detail = ''
-        $detailProp = $check.PSObject.Properties['Detail']
-        if ($detailProp) { $detail = [string]$detailProp.Value }
-
-        $row = New-Object System.Windows.Controls.Grid
-        $row.Margin = '0,2,0,2'
-        $row.ToolTip = $(if ($detail) { "$name : $detail" } else { $name })
-        $rc0 = New-Object System.Windows.Controls.ColumnDefinition
-        $rc0.Width = New-Object System.Windows.GridLength(1, [System.Windows.GridUnitType]::Star)
-        $rc1 = New-Object System.Windows.Controls.ColumnDefinition
-        $rc1.Width = [System.Windows.GridLength]::Auto
-        [void]$row.ColumnDefinitions.Add($rc0)
-        [void]$row.ColumnDefinitions.Add($rc1)
-        $lblName = New-Object System.Windows.Controls.TextBlock
-        $lblName.Text = $name
-        $lblName.FontSize = 12
-        $lblName.Foreground = $brushText
-        $lblName.VerticalAlignment = 'Center'
-        [System.Windows.Controls.Grid]::SetColumn($lblName, 0)
-        [void]$row.Children.Add($lblName)
-        $lblStatus = New-Object System.Windows.Controls.TextBlock
-        $lblStatus.Text = $status
-        $lblStatus.FontSize = 12
-        $lblStatus.FontWeight = 'Bold'
-        if ($status -eq 'ok!') { $lblStatus.Foreground = $brushHeader } else { $lblStatus.Foreground = $brushDanger }
-        $lblStatus.Margin = '10,0,0,0'
-        [System.Windows.Controls.Grid]::SetColumn($lblStatus, 1)
-        [void]$row.Children.Add($lblStatus)
-        [void]$checksPanel.Children.Add($row)
-    }
-    $checksCard.Child = $checksPanel
-    [void]$panel.Children.Add($checksCard)
 
     $btnRow = New-Object System.Windows.Controls.StackPanel
     $btnRow.Orientation = 'Horizontal'
@@ -3424,7 +3390,6 @@ function Update-StcQuickCheckJob {
             if ($lblQuickCheckStatus) { $lblQuickCheckStatus.Text = 'Timed out' }
             try { $job.PS.Dispose() } catch { }
             try { $job.Runspace.Dispose() } catch { }
-            Update-StcHandover
         }
         return
     }
@@ -3443,7 +3408,6 @@ function Update-StcQuickCheckJob {
         $errorText = [string]$job.Sync.Error
         if ($lblQuickCheckStatus) { $lblQuickCheckStatus.Text = 'Failed' }
         Write-Log "Quick Check Up failed: $errorText" "ERROR"
-        Update-StcHandover
         return
     }
 
@@ -3451,7 +3415,6 @@ function Update-StcQuickCheckJob {
     if (-not $result) {
         if ($lblQuickCheckStatus) { $lblQuickCheckStatus.Text = 'No result' }
         Write-Log "Quick Check Up returned no result." "ERROR"
-        Update-StcHandover
         return
     }
 
@@ -3462,71 +3425,7 @@ function Update-StcQuickCheckJob {
     } else {
         Write-Log "Quick Check Up completed (report file could not be saved)." "SUCCESS"
     }
-    Update-StcHandover
     Show-StcQuickCheckUpPopup -Result $result
-}
-
-function Update-StcHandover {
-    if (-not $txtHandover) { return }
-    $sb = New-Object System.Text.StringBuilder
-    [void]$sb.AppendLine('STC WinUtil Handover Summary')
-    [void]$sb.AppendLine('Generated: ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
-    [void]$sb.AppendLine('')
-
-    [void]$sb.AppendLine('[Quick Check Up]')
-    if ($script:LastQuickCheck -and $script:LastQuickCheck.Report) {
-        [void]$sb.AppendLine([string]$script:LastQuickCheck.Report)
-    } else {
-        [void]$sb.AppendLine('Not run yet. Click Run Quick Check Up.')
-    }
-    [void]$sb.AppendLine('')
-
-    [void]$sb.AppendLine('[Installed This Session]')
-    if ($script:SessionInstalledApps.Count -eq 0) {
-        [void]$sb.AppendLine('None')
-    } else {
-        foreach ($name in $script:SessionInstalledApps) { [void]$sb.AppendLine('- ' + [string]$name) }
-    }
-    [void]$sb.AppendLine('')
-
-    [void]$sb.AppendLine('[Tweaks Applied This Session]')
-    if ($script:SessionTweaksApplied.Count -eq 0) {
-        [void]$sb.AppendLine('None')
-    } else {
-        foreach ($name in $script:SessionTweaksApplied) { [void]$sb.AppendLine('- ' + [string]$name) }
-    }
-    if ($script:SessionTweaksReverted.Count -gt 0) {
-        [void]$sb.AppendLine('')
-        [void]$sb.AppendLine('[Tweaks Reverted This Session]')
-        foreach ($name in $script:SessionTweaksReverted) { [void]$sb.AppendLine('- ' + [string]$name) }
-    }
-    [void]$sb.AppendLine('')
-
-    [void]$sb.AppendLine('[Backup Status]')
-    $backupRoot = ''
-    $backupCount = 0
-    $recentBackups = ''
-    try {
-        $backupRoot = Get-TweakBackupRoot
-        $files = @(Get-ChildItem -LiteralPath $backupRoot -Filter '*.json' -File -ErrorAction SilentlyContinue |
-                   Sort-Object LastWriteTime -Descending)
-        $backupCount = $files.Count
-        if ($backupCount -gt 0) {
-            $recentBackups = (($files | Select-Object -First 5 | ForEach-Object { $_.BaseName }) -join ', ')
-        }
-    } catch { }
-    [void]$sb.AppendLine("Tweak backups : $backupCount saved")
-    if ($backupRoot) { [void]$sb.AppendLine("Location      : $backupRoot") }
-    if ($recentBackups) { [void]$sb.AppendLine("Recent        : $recentBackups") }
-    [void]$sb.AppendLine('Restore point : ' + [string]$script:LastRestorePointStatus)
-    if ($script:LastQuickCheck -and $script:LastQuickCheck.SavedPath) {
-        [void]$sb.AppendLine('CheckUp report: ' + [string]$script:LastQuickCheck.SavedPath)
-    }
-
-    $txtHandover.Text = $sb.ToString().TrimEnd()
-    try {
-        if ($lblHandoverStatus) { $lblHandoverStatus.Text = 'Updated ' + (Get-Date -Format 'HH:mm:ss') }
-    } catch { }
 }
 
 $toolkitTimer = New-Object System.Windows.Threading.DispatcherTimer
@@ -3537,28 +3436,12 @@ $toolkitTimer.Add_Tick({
 })
 $toolkitTimer.Start()
 
-# Event Binding: Quick Check Up / Handover clipboard actions
+# Event Binding: Quick Check Up
 $btnQuickCheckup.Add_Click({
     [void](Start-StcQuickCheckJob)
 })
-$btnCopyHandover.Add_Click({
-    $text = ''
-    if ($txtHandover) { $text = [string]$txtHandover.Text }
-    if ([string]::IsNullOrWhiteSpace($text)) {
-        Write-Log "Handover summary is empty." "WARN"
-        return
-    }
-    try {
-        [System.Windows.Clipboard]::SetText($text)
-        if ($lblHandoverStatus) { $lblHandoverStatus.Text = 'Handover copied ' + (Get-Date -Format 'HH:mm:ss') }
-        Write-Log "Handover summary copied to clipboard." "INFO"
-    } catch {
-        Write-Log "Could not copy Handover summary: $_" "ERROR"
-    }
-})
 
 Initialize-StcRepairToolkit
-Update-StcHandover
 
 # Microsoft Activation Scripts (MAS) via get.activated.win
 function Start-StcMasActivation {

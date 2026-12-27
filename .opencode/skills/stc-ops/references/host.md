@@ -25,7 +25,7 @@ remote tree on 8089; everything else uses the LAN tree. If `/win` works but
 `/etc/cron.d/stcwinutils`:
 
 ```
-15 3 */3 * * <repo-root>/run_updater.sh
+15 3 * * 1,4 <repo-root>/run_updater.sh
 @reboot      <repo-root>/ensure-host-persistence.sh
 17 * * * *   <repo-root>/ensure-host-persistence.sh
 ```

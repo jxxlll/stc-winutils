@@ -73,6 +73,48 @@ function Test-StcQcTcp {
     }
 }
 
+function Get-StcQcWlanSummary {
+    $adapters = @()
+    try {
+        $adapters = @(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object {
+            ([string]$_.InterfaceDescription -match 'Wi-?Fi|Wireless|WLAN|802\.11') -or
+            ([string]$_.Name -match 'Wi-?Fi|Wireless|WLAN') -or
+            ([string]$_.NdisPhysicalMedium -match '802\.11|Native')
+        })
+    } catch { $adapters = @() }
+    if ($adapters.Count -eq 0) {
+        try {
+            $adapters = @(Get-CimInstance -ClassName Win32_NetworkAdapter -ErrorAction Stop | Where-Object {
+                $_.PhysicalAdapter -and (([string]$_.Name -match 'Wi-?Fi|Wireless|WLAN|802\.11') -or ([string]$_.Description -match 'Wi-?Fi|Wireless|WLAN|802\.11'))
+            })
+        } catch { $adapters = @() }
+    }
+    if ($adapters.Count -eq 0) { return 'No Wi-Fi adapter' }
+    $adapter = $adapters[0]
+    $status = [string]$adapter.Status
+    if (-not $status -and $adapter.PSObject.Properties['NetConnectionStatus'] -and $adapter.NetConnectionStatus) {
+        switch ([int]$adapter.NetConnectionStatus) {
+            2 { $status = 'Up' }
+            7 { $status = 'Disconnected' }
+            default { $status = "Status $($adapter.NetConnectionStatus)" }
+        }
+    }
+    if ($status -eq 'Up') {
+        $ssid = ''
+        try {
+            $lines = @(& netsh.exe wlan show interfaces 2>$null)
+            foreach ($line in $lines) {
+                if ([string]$line -match '^\s*SSID\s*:\s*(.+?)\s*$') { $ssid = [string]$Matches[1]; break }
+            }
+        } catch { $ssid = '' }
+        if ($ssid) { return "Connected - $ssid" }
+        return 'Connected'
+    }
+    if ($status -eq 'Disconnected') { return 'Disconnected' }
+    if ($status) { return $status }
+    return 'Unknown'
+}
+
 function Get-StcQcBatteryReport {
     param([int]$TimeoutMs = 15000)
 
@@ -132,9 +174,13 @@ function Get-StcQuickCheckupReport {
     )
 
     $sb = New-Object System.Text.StringBuilder
-    $checks = New-Object System.Collections.ArrayList
     $now = Get-Date
     $laptopModel = 'Unknown'
+    $cpuSummary = 'Unavailable'
+    $gpuSummary = 'Unavailable'
+    $ramSummary = 'Unavailable'
+    $storageSummary = 'Unavailable'
+    $wlanSummary = 'Unavailable'
     $batteryHealthPercent = $null
     $batteryHealthText = 'n/a'
     $bitLockerOn = $false
@@ -173,12 +219,6 @@ function Get-StcQuickCheckupReport {
     if ($manufacturer -and $model) { $laptopModel = ($manufacturer + ' ' + $model).Trim() }
     elseif ($model) { $laptopModel = $model }
     elseif ($manufacturer) { $laptopModel = $manufacturer }
-    $systemOk = [bool]($cs.Count -gt 0 -and $csProduct.Count -gt 0)
-    [void]$checks.Add([pscustomobject]@{
-        Name   = 'Laptop model / system'
-        Status = $(if ($systemOk) { 'ok!' } else { 'error' })
-        Detail = $laptopModel
-    })
     [void]$sb.AppendLine('Manufacturer : ' + $(if ($manufacturer) { $manufacturer } else { 'Unknown' }))
     [void]$sb.AppendLine('Model        : ' + $(if ($model) { $model } else { 'Unknown' }))
     [void]$sb.AppendLine('Serial       : ' + $(if ($serial) { $serial } else { 'Unknown' }))
@@ -195,9 +235,23 @@ function Get-StcQuickCheckupReport {
         $cpuCores = [string]$cpu[0].NumberOfCores
         $cpuLogical = [string]$cpu[0].NumberOfLogicalProcessors
     }
-    if ($cpuName) { [void]$sb.AppendLine("CPU          : $cpuName ($cpuCores cores / $cpuLogical threads)") }
+    if ($cpuName) {
+        $cpuSummary = "$cpuName ($cpuCores cores / $cpuLogical threads)"
+        [void]$sb.AppendLine("CPU          : $cpuSummary")
+    }
+    $gpu = @(Get-StcQcCim -Class 'Win32_VideoController')
+    $gpuNames = New-Object System.Collections.ArrayList
+    foreach ($gpuItem in $gpu) {
+        $gpuName = ([string]$gpuItem.Name).Trim()
+        if ($gpuName -and -not $gpuNames.Contains($gpuName)) { [void]$gpuNames.Add($gpuName) }
+    }
+    if ($gpuNames.Count -gt 0) {
+        $gpuSummary = ($gpuNames.ToArray() -join ', ')
+        [void]$sb.AppendLine('GPU          : ' + $gpuSummary)
+    }
     if ($cs.Count -gt 0 -and $cs[0].TotalPhysicalMemory) {
-        [void]$sb.AppendLine('Memory       : ' + (ConvertTo-StcQcSize -Value $cs[0].TotalPhysicalMemory) + ' installed')
+        $ramSummary = ConvertTo-StcQcSize -Value $cs[0].TotalPhysicalMemory
+        [void]$sb.AppendLine('Memory       : ' + $ramSummary + ' installed')
     }
     if ($bios.Count -gt 0 -and $bios[0].SMBIOSBIOSVersion) {
         [void]$sb.AppendLine('BIOS         : ' + [string]$bios[0].SMBIOSBIOSVersion)
@@ -227,11 +281,6 @@ function Get-StcQuickCheckupReport {
     } else {
         [void]$sb.AppendLine('Windows      : unavailable (CIM query failed)')
     }
-    [void]$checks.Add([pscustomobject]@{
-        Name   = 'Windows / OS'
-        Status = $(if ($os.Count -gt 0) { 'ok!' } else { 'error' })
-        Detail = ''
-    })
     [void]$sb.AppendLine('')
 
     # --- Battery -----------------------------------------------------------
@@ -295,27 +344,23 @@ function Get-StcQuickCheckupReport {
             }
         }
     }
-    [void]$checks.Add([pscustomobject]@{
-        Name   = 'Battery health'
-        Status = $(if ($null -ne $batteryHealthPercent) { 'ok!' } else { 'error' })
-        Detail = $batteryHealthText
-    })
     [void]$sb.AppendLine('')
 
     # --- Storage -----------------------------------------------------------
     [void]$sb.AppendLine('[Storage / SMART]')
     $physical = @()
-    $storageOk = $false
+    $storageParts = New-Object System.Collections.ArrayList
     try { $physical = @(Get-PhysicalDisk -ErrorAction Stop) } catch { $physical = @() }
     if ($physical.Count -gt 0) {
-        $storageOk = $true
         foreach ($disk in $physical) {
             $health = [string]$disk.HealthStatus
             $operational = @($disk.OperationalStatus) -join ', '
             $media = [string]$disk.MediaType
             $bus = ''
             if ($disk.PSObject.Properties['BusType']) { $bus = [string]$disk.BusType }
-            $line = "Disk         : $($disk.FriendlyName) | $media | $(ConvertTo-StcQcSize -Value $disk.Size) | health=$health | operational=$operational"
+            $diskSize = ConvertTo-StcQcSize -Value $disk.Size
+            [void]$storageParts.Add("$($disk.FriendlyName) $media $diskSize ($health)".Trim())
+            $line = "Disk         : $($disk.FriendlyName) | $media | $diskSize | health=$health | operational=$operational"
             if ($bus) { $line += " | bus=$bus" }
             [void]$sb.AppendLine($line)
             try {
@@ -334,14 +379,16 @@ function Get-StcQuickCheckupReport {
     } else {
         $drives = @(Get-StcQcCim -Class 'Win32_DiskDrive')
         if ($drives.Count -gt 0) {
-            $storageOk = $true
             foreach ($drive in $drives) {
-                [void]$sb.AppendLine("Disk         : $($drive.Model) | $(ConvertTo-StcQcSize -Value $drive.Size) | status=$($drive.Status) | interface=$($drive.InterfaceType)")
+                $driveSize = ConvertTo-StcQcSize -Value $drive.Size
+                [void]$storageParts.Add("$($drive.Model) $driveSize ($($drive.Status))".Trim())
+                [void]$sb.AppendLine("Disk         : $($drive.Model) | $driveSize | status=$($drive.Status) | interface=$($drive.InterfaceType)")
             }
         } else {
             [void]$sb.AppendLine('Disks        : unavailable (CIM query failed)')
         }
     }
+    if ($storageParts.Count -gt 0) { $storageSummary = ($storageParts.ToArray() -join '; ') }
     $volumes = @(Get-StcQcCim -Class 'Win32_LogicalDisk' | Where-Object { [int]$_.DriveType -eq 3 })
     foreach ($volume in $volumes) {
         $size = [double]$volume.Size
@@ -350,11 +397,6 @@ function Get-StcQuickCheckupReport {
         if ($size -gt 0) { $usedPct = [math]::Round((($size - $free) * 100.0) / $size, 1) }
         [void]$sb.AppendLine(("Volume       : {0} {1} free of {2} ({3}% used)" -f [string]$volume.DeviceID, (ConvertTo-StcQcSize -Value $free), (ConvertTo-StcQcSize -Value $size), $usedPct))
     }
-    [void]$checks.Add([pscustomobject]@{
-        Name   = 'Storage / SMART'
-        Status = $(if ($storageOk) { 'ok!' } else { 'error' })
-        Detail = ''
-    })
     [void]$sb.AppendLine('')
 
     # --- Security ----------------------------------------------------------
@@ -413,25 +455,12 @@ function Get-StcQuickCheckupReport {
         if ($sm -and $sm.PendingFileRenameOperations) { $restartPending = $true }
     } catch { }
     [void]$sb.AppendLine('Pending reboot: ' + $(if ($restartPending) { 'Yes' } else { 'No' }))
-    [void]$checks.Add([pscustomobject]@{
-        Name   = 'BitLocker'
-        Status = $(if ($bitLockerChecked) { 'ok!' } else { 'error' })
-        Detail = $(if ($bitLockerOn) { 'on' } else { 'off' })
-    })
-    [void]$checks.Add([pscustomobject]@{
-        Name   = 'Defender'
-        Status = $(if ($defenderOk) { 'ok!' } else { 'error' })
-        Detail = ''
-    })
-    [void]$checks.Add([pscustomobject]@{
-        Name   = 'Pending reboot'
-        Status = $(if ($restartPending) { 'error' } else { 'ok!' })
-        Detail = $(if ($restartPending) { 'restart pending' } else { 'none' })
-    })
     [void]$sb.AppendLine('')
 
     # --- Network / SMB -----------------------------------------------------
     [void]$sb.AppendLine('[Network / SMB]')
+    $wlanSummary = Get-StcQcWlanSummary
+    [void]$sb.AppendLine('WLAN         : ' + $wlanSummary)
     $addresses = @()
     try {
         $addresses = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop | Where-Object {
@@ -532,7 +561,11 @@ function Get-StcQuickCheckupReport {
         Computer             = [string]$env:COMPUTERNAME
         Model                = $laptopModel
         LaptopModel          = $laptopModel
-        Checks               = @($checks.ToArray())
+        Cpu                  = $cpuSummary
+        Gpu                  = $gpuSummary
+        Ram                  = $ramSummary
+        Storage              = $storageSummary
+        Wlan                 = $wlanSummary
         BitLocker            = $(if ($bitLockerOn) { 'on' } else { 'off' })
         BatteryHealth        = $batteryHealthText
         BatteryHealthPercent = $batteryHealthPercent

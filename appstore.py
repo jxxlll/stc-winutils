@@ -448,6 +448,12 @@ def app_key(category: str, app: dict[str, Any]) -> str:
 
 
 CACHE_PROFILES = ("curated", "winget", "full-offline")
+TOOLKIT_CACHE_IDS = frozenset(
+    {
+        "TechPowerUp.GPU-Z",
+        "GlennDelahoy.SnappyDriverInstallerOrigin",
+    }
+)
 
 
 def curated_ids() -> set[str]:
@@ -456,9 +462,9 @@ def curated_ids() -> set[str]:
     try:
         data = json.loads(CURATED_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return set()
+        return set(TOOLKIT_CACHE_IDS)
     cache = data.get("cache") or []
-    return {str(item) for item in cache if str(item).strip()}
+    return {str(item) for item in cache if str(item).strip()} | set(TOOLKIT_CACHE_IDS)
 
 
 def is_mirrored(app: dict[str, Any]) -> bool:

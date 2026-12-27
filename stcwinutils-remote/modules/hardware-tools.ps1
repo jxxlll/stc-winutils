@@ -59,6 +59,10 @@ function Get-StcHardwareToolCatalog {
         if ($raw.PSObject.Properties['VerifySignature'] -and $raw.VerifySignature -eq $false) {
             $verifySignature = $false
         }
+        $cache = $true
+        if ($raw.PSObject.Properties['Cache'] -and $raw.Cache -eq $false) {
+            $cache = $false
+        }
 
         $entry = [pscustomobject]@{
             Id              = $id
@@ -71,6 +75,7 @@ function Get-StcHardwareToolCatalog {
             Sha256          = ([string]$raw.Sha256).ToLowerInvariant()
             VerifySignature = $verifySignature
             Archive         = $archive
+            Cache           = $cache
             CacheFile       = $cacheFile
             LaunchFile      = $launchFile
             ShareKey        = [string]$raw.ShareKey

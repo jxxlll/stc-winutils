@@ -286,7 +286,7 @@ class Config:
 
     @property
     def update_schedule(self) -> str:
-        return self.get("STC_UPDATE_SCHEDULE", "15 3 */3 * *")
+        return self.get("STC_UPDATE_SCHEDULE", "15 3 * * 1,4")
 
     @property
     def persist_schedule(self) -> str:

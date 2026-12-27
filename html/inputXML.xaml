@@ -665,81 +665,38 @@
 
                         <WrapPanel x:Name="pnlHardwareTools" Margin="0,0,0,4"/>
 
-                        <Grid Margin="0,6,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="14"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-
-                            <StackPanel Grid.Column="0">
-                                <Grid Margin="0,0,0,6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0"
-                                               Text="Quick Check Up"
-                                               FontSize="16" FontWeight="Bold"
-                                               Foreground="{StaticResource StcMint}"
-                                               VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1"
-                                               x:Name="lblQuickCheckStatus"
-                                               Text="Idle"
-                                               FontSize="11"
-                                               Foreground="{StaticResource StcMuted}"
-                                               VerticalAlignment="Center"
-                                               Margin="10,0,6,0"
-                                               TextTrimming="CharacterEllipsis"/>
-                                    <Button Grid.Column="2"
-                                            x:Name="btnQuickCheckup"
-                                            Content="Run Quick Check Up"
-                                            Width="150" Height="30"
-                                            ToolTip="Collects laptop model, checked diagnostics, BitLocker, battery health, disks and SMB status in the background, then opens a compact summary."/>
-                                </Grid>
-                                <TextBlock Text="Runs in the background and opens a compact popup with the laptop model, check results, BitLocker status and battery health."
+                        <StackPanel Margin="0,6,0,0">
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="Quick Check Up"
+                                           FontSize="16" FontWeight="Bold"
+                                           Foreground="{StaticResource StcMint}"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1"
+                                           x:Name="lblQuickCheckStatus"
+                                           Text="Idle"
                                            FontSize="11"
                                            Foreground="{StaticResource StcMuted}"
-                                           TextWrapping="Wrap"/>
-                            </StackPanel>
-
-                            <StackPanel Grid.Column="2">
-                                <Grid Margin="0,0,0,6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0"
-                                               Text="Handover"
-                                               FontSize="16" FontWeight="Bold"
-                                               Foreground="{StaticResource StcMint}"
-                                               VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1"
-                                               x:Name="lblHandoverStatus"
-                                               Text="Ready"
-                                               FontSize="11"
-                                               Foreground="{StaticResource StcMuted}"
-                                               VerticalAlignment="Center"
-                                               Margin="10,0,6,0"
-                                               TextTrimming="CharacterEllipsis"/>
-                                    <Button Grid.Column="2"
-                                            x:Name="btnCopyHandover"
-                                            Content="Copy Summary"
-                                            Width="112" Height="30"
-                                            Style="{StaticResource StcSecondaryButton}"
-                                            ToolTip="Copy the complete handover summary to the clipboard."/>
-                                </Grid>
-                                <TextBox x:Name="txtHandover"
-                                         Height="150"
-                                         AcceptsReturn="True" IsReadOnly="True"
-                                         TextWrapping="NoWrap"
-                                         VerticalScrollBarVisibility="Auto"
-                                         HorizontalScrollBarVisibility="Auto"
-                                         FontFamily="Consolas" FontSize="11"/>
-                            </StackPanel>
-                        </Grid>
+                                           VerticalAlignment="Center"
+                                           Margin="10,0,6,0"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <Button Grid.Column="2"
+                                        x:Name="btnQuickCheckup"
+                                        Width="160" MinHeight="36" Padding="12,6"
+                                        ToolTip="Collects laptop model, CPU, GPU, RAM, storage, battery health and WLAN status in the background, then opens a compact summary.">
+                                    <TextBlock Text="Run Quick Check Up" TextWrapping="Wrap" TextAlignment="Center"/>
+                                </Button>
+                            </Grid>
+                            <TextBlock Text="Runs in the background and opens a compact popup with the laptop model, CPU, GPU, RAM, storage, battery health and WLAN status."
+                                       FontSize="11"
+                                       Foreground="{StaticResource StcMuted}"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

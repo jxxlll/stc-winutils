@@ -54,6 +54,7 @@
   "hardwareTools": [
     {
       "Id": "keytest",
+      "Cache": true,
       "Name": "KeyTest",
       "Description": "PassMark KeyboardTest keyboard and key tester.",
       "Icon": "\ue765",
@@ -65,6 +66,7 @@
     },
     {
       "Id": "hddsentinel",
+      "Cache": true,
       "Name": "HDD Sentinel",
       "Description": "Hard Disk Sentinel Pro portable disk health and SMART monitor.",
       "Icon": "\ueda2",
@@ -78,6 +80,7 @@
     },
     {
       "Id": "crystaldiskinfo",
+      "Cache": true,
       "Name": "CrystalDiskInfo",
       "Description": "Disk health and SMART monitor.",
       "Icon": "\ueda2",
@@ -92,6 +95,7 @@
     },
     {
       "Id": "crystaldiskmark",
+      "Cache": true,
       "Name": "CrystalDiskMark",
       "Description": "Disk read/write benchmark.",
       "Icon": "\ue9d9",
@@ -106,6 +110,7 @@
     },
     {
       "Id": "hwinfo",
+      "Cache": true,
       "Name": "HWiNFO",
       "Description": "Comprehensive hardware info and sensor monitor.",
       "Icon": "\ue950",
@@ -120,6 +125,7 @@
     },
     {
       "Id": "hwmonitor",
+      "Cache": true,
       "Name": "HWMonitor",
       "Description": "CPU, voltage and temperature monitor.",
       "Icon": "\ue9d9",
@@ -134,6 +140,7 @@
     },
     {
       "Id": "batmon",
+      "Cache": true,
       "Name": "BatMon",
       "Description": "PassMark BatteryMon battery monitor and health utility.",
       "Icon": "\ue83f",
@@ -145,6 +152,7 @@
     },
     {
       "Id": "cpuz",
+      "Cache": true,
       "Name": "CPU-Z",
       "Description": "CPU, cache, memory and mainboard information.",
       "Icon": "\ue950",
@@ -159,6 +167,7 @@
     },
     {
       "Id": "gpuz",
+      "Cache": true,
       "Name": "GPU-Z",
       "Description": "Graphics card information and monitoring.",
       "Icon": "\ue7f4",
@@ -172,6 +181,7 @@
     },
     {
       "Id": "ddu",
+      "Cache": true,
       "Name": "Display Driver Uninstaller",
       "Description": "Clean GPU driver removal utility (DDU).",
       "Icon": "\ue7ba",
@@ -186,6 +196,7 @@
     },
     {
       "Id": "occt",
+      "Cache": true,
       "Name": "OCCT",
       "Description": "CPU, GPU and power supply stress test.",
       "Icon": "\ue945",
@@ -199,6 +210,7 @@
     },
     {
       "Id": "sdi",
+      "Cache": true,
       "Name": "Snappy Driver Installer",
       "Description": "Offline driver installer from the Software share (SDI_RUS).",
       "Icon": "\ue7b8",
@@ -208,6 +220,7 @@
     },
     {
       "Id": "mas",
+      "Cache": true,
       "Name": "Windows / Office Activation (MAS)",
       "Description": "Microsoft Activation Scripts (MAS) via get.activated.win.",
       "Icon": "\ue72e",
