@@ -159,6 +159,14 @@ class Config:
         return self.int("STC_REMOTE_PORT", 8089)
 
     @property
+    def dev_preview(self) -> bool:
+        return self.bool("STC_DEV_PREVIEW", False)
+
+    @property
+    def dev_port(self) -> int:
+        return self.int("STC_DEV_PORT", 8092)
+
+    @property
     def gateway_enabled(self) -> bool:
         return self.bool("STC_GATEWAY_ENABLED", False)
 
@@ -278,7 +286,7 @@ class Config:
 
     @property
     def update_schedule(self) -> str:
-        return self.get("STC_UPDATE_SCHEDULE", "15 3 */3 * *")
+        return self.get("STC_UPDATE_SCHEDULE", "15 3 * * 1,4")
 
     @property
     def persist_schedule(self) -> str:
@@ -313,8 +321,29 @@ class Config:
             return (f"http://{host}/stc", f"http://{host}:{port}")
         return (f"http://{host}:{port}", f"http://{host}:{port}/stc")
 
+    def _dev_urls(self) -> tuple[str, str]:
+        """LAN dev-preview mirrors (port 8092, never the production roots)."""
+        port = self.dev_port
+        direct = f"http://{self.lan_ip}:{port}"
+        prefixed = f"http://{self.lan_ip}:{port}/stc"
+        if self.gateway_enabled:
+            return (prefixed, direct)
+        return (direct, prefixed)
+
+    def _dev_remote_urls(self) -> tuple[str, str] | None:
+        if not self.remote_enabled or not self.remote_ip:
+            return None
+        port = self.dev_port
+        direct = f"http://{self.remote_ip}:{port}"
+        prefixed = f"http://{self.remote_ip}:{port}/stc"
+        if self.gateway_enabled:
+            return (prefixed, direct)
+        return (direct, prefixed)
+
     def urls(self, tree: str) -> tuple[str, str]:
         """Return (base, fallback) for the LAN or remote tree."""
+        if tree == "lan" and self.dev_preview:
+            return self._dev_urls()
         if tree == "remote":
             remote = self._remote_urls()
             if remote:
@@ -350,9 +379,18 @@ class Config:
 
     def deployments(self, tree: str) -> list[dict[str, object]]:
         """Mirror probe order for the ``win`` bootstrap."""
+        result: list[dict[str, object]] = []
+        if tree == "lan" and self.dev_preview:
+            dev_lan = self._dev_urls()
+            dev_remote = self._dev_remote_urls()
+            result.append({"Base": dev_lan[0], "Fallback": dev_lan[1], "Preferred": True})
+            result.append({"Base": dev_lan[1], "Fallback": dev_lan[0], "Preferred": True})
+            if dev_remote:
+                result.append({"Base": dev_remote[0], "Fallback": dev_remote[1], "Preferred": False})
+                result.append({"Base": dev_remote[1], "Fallback": dev_remote[0], "Preferred": False})
+            return result
         lan = self._lan_urls()
         remote = self._remote_urls()
-        result: list[dict[str, object]] = []
         if tree == "remote" and remote:
             result.append({"Base": remote[0], "Fallback": remote[1], "Preferred": True})
             result.append({"Base": remote[1], "Fallback": remote[0], "Preferred": True})

@@ -157,7 +157,7 @@ run as root, and scripts set their own `PATH`/`HOME` (`.env`: scheduler `cron`).
 
 | File | Schedule | Command | Observed |
 |---|---|---|---|
-| `/etc/cron.d/stcwinutils` | `15 3 */3 * *` (every 3 days, 03:15 local) | `run_updater.sh` | runs Nov 21/24/27/30, Dec 3/6/9/12/15/18; last Dec 18 03:15:01 → 03:19:47 WIB; next 2026-12-21 03:15 |
+| `/etc/cron.d/stcwinutils` | `15 3 * * 1,4` (Mon & Thu, 03:15 local) | `run_updater.sh` | twice-weekly schedule applied via `STC_UPDATE_SCHEDULE` |
 | `/etc/cron.d/stcwinutils` | `17 * * * *` + `@reboot` | `ensure-host-persistence.sh` | logs `self-heal complete (changed=0, scheduler=cron)` hourly in `logs/persistence.log` |
 | `/etc/cron.d/stcwinutils-office` | `30 4 1 * *` (monthly) | `office/refresh-office.sh` | last run Dec 1 04:30 WIB **failed** (section 7) |
 | `stc-samba-shares.timer` + `.path` | boot + 20 s, every 60 s, and on `/etc/samba` change | `samba-guest-shares.sh` | active; `flock /run/stc-samba-shares.lock`; `smbd`/`nmbd` running |

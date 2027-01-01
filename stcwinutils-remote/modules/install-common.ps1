@@ -211,6 +211,80 @@ function Get-AppInstallState {
     return $state
 }
 
+function Get-StcUninstallIndex {
+    # One pass over the Uninstall keys, shared by every app without a Detect
+    # block.  Keys are normalized DisplayName; values hold the raw name/version.
+    $index = @{}
+    $roots = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall',
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
+    )
+    foreach ($root in $roots) {
+        if (-not (Test-Path -LiteralPath $root)) { continue }
+        foreach ($key in @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue)) {
+            try {
+                $display = [string]$key.GetValue('DisplayName')
+                if ([string]::IsNullOrWhiteSpace($display)) { continue }
+                $version = ''
+                try { $version = [string]$key.GetValue('DisplayVersion') } catch { }
+                $norm = $display.Trim().ToLowerInvariant()
+                if (-not $index.ContainsKey($norm)) {
+                    $index[$norm] = @{ Display = $display.Trim(); Version = $version }
+                }
+            } catch { }
+        }
+    }
+    return $index
+}
+
+function Find-StcUninstallEntry {
+    param(
+        [string]$AppName,
+        [hashtable]$Index
+    )
+    if ([string]::IsNullOrWhiteSpace($AppName) -or -not $Index) { return $null }
+    $needle = ([string]$AppName).Trim().ToLowerInvariant()
+    if (-not $needle) { return $null }
+    if ($Index.ContainsKey($needle)) { return $Index[$needle] }
+    foreach ($entry in $Index.Values) {
+        $display = ([string]$entry.Display).ToLowerInvariant()
+        if (-not $display.StartsWith($needle)) { continue }
+        $tail = $display.Substring($needle.Length)
+        if ($tail -match '^\s*(v?[\d(]|-\s*\d|x64|x86|version\b)') { return $entry }
+    }
+    return $null
+}
+
+function Get-StcInstalledSnapshot {
+    param(
+        [Parameter(Mandatory)] [object]$App,
+        [hashtable]$UninstallIndex
+    )
+
+    $installed = $false
+    $versionText = ''
+    if ($App.Detect) {
+        try {
+            $state = Get-AppInstallState -App $App
+            if ($state.Installed) { $installed = $true }
+            elseif (($state.RegistryHit -or $state.FileHit) -and -not $state.VersionOk) { $installed = $true }
+            if ($state.Version) { $versionText = [string]$state.Version }
+        } catch { }
+    } elseif ($UninstallIndex) {
+        $hit = Find-StcUninstallEntry -AppName ([string]$App.Name) -Index $UninstallIndex
+        if ($hit) {
+            $installed = $true
+            $versionText = [string]$hit.Version
+            if (-not $versionText) {
+                $match = [regex]::Match([string]$hit.Display, '\d+(?:\.\d+){1,3}')
+                if ($match.Success) { $versionText = $match.Value }
+            }
+        }
+    }
+    return [pscustomobject]@{ Installed = $installed; Version = $versionText }
+}
+
 function Test-AppConflict {
     <#
     .SYNOPSIS
@@ -384,7 +458,8 @@ function Resolve-StcWinget {
 function Invoke-WingetInstall {
     param(
         [Parameter(Mandatory)] [object]$App,
-        [scriptblock]$Log = { param($m, $l) Write-Host $m }
+        [scriptblock]$Log = { param($m, $l) Write-Host $m },
+        [switch]$Force
     )
 
     $name = [string]$App.Name
@@ -398,7 +473,9 @@ function Invoke-WingetInstall {
         throw "winget is not available on this PC. Install 'App Installer' from the Microsoft Store and retry."
     }
 
-    $arguments = @('install')
+    $verb = 'install'
+    if ($Force) { $verb = 'upgrade' }
+    $arguments = @($verb)
     if ($id -like 'msstore:*') {
         # Store product IDs are not CAR (winget) package ids.
         $arguments += @('--id', $id.Substring('msstore:'.Length), '--source', 'msstore')
@@ -407,7 +484,8 @@ function Invoke-WingetInstall {
     }
     $arguments += @('--silent', '--accept-package-agreements', '--accept-source-agreements')
 
-    & $Log "Installing $name from winget ($id)..." 'INSTALL'
+    if ($Force) { & $Log "Upgrading $name from winget ($id)..." 'INSTALL' }
+    else { & $Log "Installing $name from winget ($id)..." 'INSTALL' }
     $output = & $winget @arguments 2>&1
     $code = $LASTEXITCODE
     foreach ($line in @($output)) {
@@ -417,6 +495,10 @@ function Invoke-WingetInstall {
 
     $joined = ($output | Out-String)
     if ($code -eq 0) {
+        if ($Force) {
+            & $Log "$name upgraded from winget." 'SUCCESS'
+            return [pscustomobject]@{ Success = $true; Skipped = $false; ExitCode = 0; Message = 'Upgraded from winget.' }
+        }
         & $Log "$name installed from winget." 'SUCCESS'
         return [pscustomobject]@{ Success = $true; Skipped = $false; ExitCode = 0; Message = 'Installed from winget.' }
     }
@@ -669,7 +751,7 @@ function Invoke-AppInstaller {
     $name = [string]$App.Name
     $type = [string]$App.Type
     if ($Winget -or $type -eq 'winget') {
-        return (Invoke-WingetInstall -App $App -Log $Log)
+        return (Invoke-WingetInstall -App $App -Log $Log -Force:$Force.IsPresent)
     }
     if ([string]::IsNullOrWhiteSpace($InstallerPath)) {
         throw "$name has no installer path."
