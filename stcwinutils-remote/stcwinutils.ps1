@@ -267,6 +267,7 @@ $script:HardwareTools = @()
 $script:HardwareState = @{}
 $script:HardwareButtons = New-Object System.Collections.ArrayList
 $script:HardwareJob = $null
+$script:PendingToolCache = New-Object System.Collections.ArrayList
 $script:QuickCheckJob = $null
 $script:LastQuickCheck = $null
 $script:SessionInstalledApps = New-Object System.Collections.ArrayList
@@ -2903,10 +2904,18 @@ function Start-StcHardwareWorkerJob {
     param(
         [Parameter(Mandatory)] [string]$ToolId,
         [Parameter(Mandatory)] [ValidateSet('check', 'update')] [string]$Mode,
-        [switch]$LaunchAfter
+        [switch]$LaunchAfter,
+        [switch]$Background
     )
 
     if ($script:HardwareJob) {
+        if ($script:HardwareJob.Background -and -not $Background) {
+            # A background cache copy never blocks a real request; queue it.
+            if (-not $script:PendingToolCache) { $script:PendingToolCache = New-Object System.Collections.ArrayList }
+            [void]$script:PendingToolCache.Add(@{ ToolId = $ToolId; LaunchAfter = [bool]$LaunchAfter })
+            Write-Log "Background cache is finishing; queued $ToolId next." "INFO"
+            return $true
+        }
         Write-Log "Hardware toolkit is busy with $($script:HardwareJob.ToolName); wait for it to finish." "WARN"
         return $false
     }
@@ -2974,12 +2983,21 @@ function Start-StcHardwareWorkerJob {
         ToolName   = [string]$item.Tool.Name
         Mode       = $Mode
         LaunchAfter = [bool]$LaunchAfter
+        Background = [bool]$Background
         Started    = [DateTime]::UtcNow
         TimedOut   = $false
     }
-    $item.Busy = $true
-    if ($item.Button) { $item.Button.IsEnabled = $false }
-    Write-Log "Hardware tool $($item.Tool.Name): $Mode started in the background." "INFO"
+    # A background cache copy must not block the tile; the user can keep
+    # launching the tool from the share while the cache fills.
+    if (-not $Background) {
+        $item.Busy = $true
+        if ($item.Button) { $item.Button.IsEnabled = $false }
+    }
+    if ($Background) {
+        Write-Log "Caching $($item.Tool.Name) locally in the background..." "INFO"
+    } else {
+        Write-Log "Hardware tool $($item.Tool.Name): $Mode started in the background." "INFO"
+    }
     return $true
 }
 
@@ -3000,6 +3018,7 @@ function Update-StcHardwareJob {
             }
             try { $job.PS.Dispose() } catch { }
             try { $job.Runspace.Dispose() } catch { }
+            Start-NextPendingToolCache
         }
         return
     }
@@ -3014,7 +3033,7 @@ function Update-StcHardwareJob {
     $script:HardwareJob = $null
 
     $item = Get-StcHardwareStateItem -ToolId $job.ToolId
-    if (-not $item) { return }
+    if (-not $item) { Start-NextPendingToolCache; return }
     $item.Busy = $false
     if ($item.Button) { $item.Button.IsEnabled = $true }
 
@@ -3022,17 +3041,23 @@ function Update-StcHardwareJob {
         $errorText = [string]$job.Sync.Error
         if (-not $errorText) { $errorText = 'Timed out.' }
         Write-Log "Hardware tool $($job.ToolName) failed: $errorText" "ERROR"
+        Start-NextPendingToolCache
         return
     }
 
     $result = $job.Sync.Result
     if (-not $result) {
         Write-Log "Hardware tool $($job.ToolName) returned no result." "ERROR"
+        Start-NextPendingToolCache
         return
     }
 
     if ($job.Mode -eq 'update') {
-        Write-Log "Hardware tool $($job.ToolName): $($result.Message)" "SUCCESS"
+        if ($job.Background) {
+            Write-Log "Cached $($job.ToolName) locally: $($result.Message)" "INFO"
+        } else {
+            Write-Log "Hardware tool $($job.ToolName): $($result.Message)" "SUCCESS"
+        }
         if ($job.LaunchAfter) {
             $paths = Get-StcHardwareToolPaths -Tool $item.Tool
             if ($paths.LaunchExists) {
@@ -3046,6 +3071,36 @@ function Update-StcHardwareJob {
             Write-Log "Hardware tool $($job.ToolName): $($result.Message)" "INFO"
         }
     }
+    Start-NextPendingToolCache
+}
+
+function Start-NextPendingToolCache {
+    if ($script:HardwareJob) { return }
+    if (-not $script:PendingToolCache -or $script:PendingToolCache.Count -eq 0) { return }
+    $next = $script:PendingToolCache[0]
+    $script:PendingToolCache.RemoveAt(0)
+    $nextId = [string]$next.ToolId
+    $launchAfter = [bool]$next.LaunchAfter
+    if ($nextId) {
+        [void](Start-StcHardwareWorkerJob -ToolId $nextId -Mode 'update' -LaunchAfter:$launchAfter -Background:(-not $launchAfter))
+    }
+}
+
+function Request-StcHardwareToolCache {
+    param([string]$ToolId)
+
+    $item = Get-StcHardwareStateItem -ToolId $ToolId
+    if (-not $item) { return }
+    $tool = $item.Tool
+    if (-not $tool.Cache) { return }
+    if ([string]::IsNullOrWhiteSpace($tool.Url) -and [string]::IsNullOrWhiteSpace($tool.HttpPath)) { return }
+    if ($script:HardwareJob -and $script:HardwareJob.ToolId -eq $ToolId) { return }
+    if (-not $script:PendingToolCache) { $script:PendingToolCache = New-Object System.Collections.ArrayList }
+    foreach ($pending in $script:PendingToolCache) {
+        if ([string]$pending.ToolId -eq $ToolId) { return }
+    }
+    [void]$script:PendingToolCache.Add(@{ ToolId = $ToolId; LaunchAfter = $false })
+    Start-NextPendingToolCache
 }
 
 function Start-StcHardwareToolLaunch {
@@ -3068,13 +3123,8 @@ function Start-StcHardwareToolLaunch {
         return
     }
 
-    $hasCacheSource = (-not [string]::IsNullOrWhiteSpace($tool.Url)) -or (-not [string]::IsNullOrWhiteSpace($tool.HttpPath))
-    if ($tool.Cache -and $hasCacheSource) {
-        Write-Log "Caching $($tool.Name) locally..." "INFO"
-        [void](Start-StcHardwareWorkerJob -ToolId $ToolId -Mode 'update' -LaunchAfter:$true)
-        return
-    }
-
+    # The Samba share is preferred over an HTTP copy: Explorer-style in-place
+    # launch reads only what the app needs, with no full download or hash.
     $hasShare = (-not [string]::IsNullOrWhiteSpace($tool.ShareKey)) -and ($tool.File -or $tool.Glob)
     if ($hasShare) {
         $share = Get-StcHardwareToolShareName -Tool $tool -Settings $script:Settings
@@ -3105,7 +3155,11 @@ function Start-StcHardwareToolLaunch {
                     if ($match) { $found = $match.FullName }
                 }
                 if ($found) {
-                    [void](Start-StcHardwareFile -Item $launchItem -FilePath $found -WorkingDirectory $target)
+                    if (Start-StcHardwareFile -Item $launchItem -FilePath $found -WorkingDirectory $target) {
+                        # Fill the local cache in the background so the next
+                        # launch is instant and works offline.
+                        Request-StcHardwareToolCache -ToolId $toolId
+                    }
                     return
                 }
                 Write-Log "$($launchTool.Name) was not found in $target; trying the local/HTTP copy." "WARN"
@@ -3125,6 +3179,13 @@ function Start-StcHardwareToolLaunch {
             }
             return
         }
+    }
+
+    $hasCacheSource = (-not [string]::IsNullOrWhiteSpace($tool.Url)) -or (-not [string]::IsNullOrWhiteSpace($tool.HttpPath))
+    if ($tool.Cache -and $hasCacheSource) {
+        Write-Log "Caching $($tool.Name) locally..." "INFO"
+        [void](Start-StcHardwareWorkerJob -ToolId $ToolId -Mode 'update' -LaunchAfter:$true)
+        return
     }
 
     Write-Log "Starting cached download for $($tool.Name)..." "INFO"
