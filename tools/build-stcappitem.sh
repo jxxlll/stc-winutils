@@ -31,13 +31,26 @@ public class Smoke
         item.Selected = true;
         item.Selected = false;
 
+        string busyLabel = "";
+        string busyKind = "";
+        item.SetRunState("Downloading 50%", "busy");
+        busyLabel = item.StateLabel;
+        busyKind = item.StateKind;
+        item.SetRunState("", "");
+
         item.Cache = true;
         item.Name = "Test";
         item.Category = "Utilities";
+        item.InstalledVersion = "1.2.3";
+        item.Installed = true;
 
-        Console.WriteLine("selected={0} changes={1} source={2} status={3} subtitle={4}",
-            item.Selected, changes, item.SourceLabel, item.StatusLabel, item.Subtitle);
-        return changes == 2 && item.SourceLabel == "LOCAL" && item.StatusLabel == "cached" ? 0 : 1;
+        Console.WriteLine("selected={0} changes={1} source={2} status={3} subtitle={4} state={5}/{6} busy={7}/{8}",
+            item.Selected, changes, item.SourceLabel, item.StatusLabel, item.Subtitle,
+            item.StateLabel, item.StateKind, busyLabel, busyKind);
+        bool ok = changes == 2 && item.SourceLabel == "LOCAL" && item.StatusLabel == "cached"
+            && busyLabel == "Downloading 50%" && busyKind == "busy"
+            && item.StateLabel == "Installed 1.2.3" && item.StateKind == "installed";
+        return ok ? 0 : 1;
     }
 }
 CS

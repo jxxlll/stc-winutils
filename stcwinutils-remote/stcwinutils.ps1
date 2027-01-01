@@ -231,6 +231,16 @@ $lblProgress = $window.FindName("lblProgress")
 $lblProgressDetail = $window.FindName("lblProgressDetail")
 $lblHeaderStatus = $window.FindName("lblHeaderStatus")
 $txtConsole = $window.FindName("txtConsole")
+$btnLogToggle = $window.FindName("btnLogToggle")
+$lblLogToggle = $window.FindName("lblLogToggle")
+$lblSearchHint = $window.FindName("lblSearchHint")
+$btnSearchClear = $window.FindName("btnSearchClear")
+$pnlNotice = $window.FindName("pnlNotice")
+$lblNotice = $window.FindName("lblNotice")
+$pnlEmptyApps = $window.FindName("pnlEmptyApps")
+$btnEmptyReset = $window.FindName("btnEmptyReset")
+$lblDetailState = $window.FindName("lblDetailState")
+$btnDetailSelect = $window.FindName("btnDetailSelect")
 
 # ---------------------------------------------------------------------------
 # Thread-safe logger: workers enqueue, the UI dispatcher timer drains & renders.
@@ -257,6 +267,9 @@ $script:LastProgressKey = ''
 $script:SuppressSelectionUi = $false
 $script:SelectionRefreshPending = $false
 $script:UpdatingCategoryFilters = $false
+$script:LogExpanded = $false
+$script:DetectJob = $null
+$script:AppTargetVersions = @{}
 $script:ActiveSmbHost = $null
 # One background SMB mount at a time; the worker cannot touch WPF objects.
 $script:SmbJob = $null
@@ -391,6 +404,30 @@ function Add-ConsoleText {
     $txtConsole.ScrollToEnd()
 }
 
+function Set-StcLogExpanded {
+    param([bool]$Expanded)
+
+    $script:LogExpanded = $Expanded
+    $rootGrid = $window.Content
+    if ($rootGrid -and $rootGrid.RowDefinitions.Count -gt 2) {
+        if ($Expanded) {
+            $rootGrid.RowDefinitions[2].Height = New-Object System.Windows.GridLength -ArgumentList 170
+        } else {
+            $rootGrid.RowDefinitions[2].Height = New-Object System.Windows.GridLength -ArgumentList 30
+        }
+    }
+    if ($txtConsole) {
+        if ($Expanded) {
+            $txtConsole.Visibility = [System.Windows.Visibility]::Visible
+        } else {
+            $txtConsole.Visibility = [System.Windows.Visibility]::Collapsed
+        }
+    }
+    if ($lblLogToggle) {
+        if ($Expanded) { $lblLogToggle.Text = 'Hide' } else { $lblLogToggle.Text = 'Show' }
+    }
+}
+
 $logTimer = New-Object System.Windows.Threading.DispatcherTimer
 $logTimer.Interval = [TimeSpan]::FromMilliseconds(100)
 $logTimer.Add_Tick({
@@ -419,6 +456,9 @@ $logTimer.Add_Tick({
         }
     }
 
+    if ($script:InstallSync) { Update-InstallRowState }
+    if ($script:DetectJob) { Update-AppDetectionJob }
+
     if ($script:UiBusy -and $script:InstallHandle -and $script:InstallHandle.IsCompleted) {
         try {
             [void]$script:InstallPS.EndInvoke($script:InstallHandle)
@@ -444,7 +484,7 @@ $logTimer.Add_Tick({
             }
         }
         $script:UiBusy = $false
-        $btnInstall.IsEnabled = $true
+        Update-InstallButton
         $btnApplyTweaks.IsEnabled = $true
         $window.Title = "STC WinUtil - Local Repair Suite"
         if ($lblHeaderStatus) { $lblHeaderStatus.Text = "READY" }
@@ -498,6 +538,10 @@ if (-not ('StcAppItem' -as [type])) {
 public class StcAppItem : System.ComponentModel.INotifyPropertyChanged
 {
     private bool _selected;
+    private bool _installed;
+    private string _installedVersion = "";
+    private string _runState = "";
+    private string _runKind = "";
 
     public string Key { get; set; }
     public string Name { get; set; }
@@ -555,6 +599,80 @@ public class StcAppItem : System.ComponentModel.INotifyPropertyChanged
         }
     }
 
+    // Live install state.  The worker never touches this class: it writes
+    // plain values into a synchronized map and the UI thread copies them in.
+    public bool Installed
+    {
+        get { return _installed; }
+        set
+        {
+            if (_installed == value) { return; }
+            _installed = value;
+            Raise("Installed");
+            Raise("StateLabel");
+            Raise("StateKind");
+        }
+    }
+
+    public string InstalledVersion
+    {
+        get { return _installedVersion; }
+        set
+        {
+            string next = value ?? "";
+            if (_installedVersion == next) { return; }
+            _installedVersion = next;
+            Raise("InstalledVersion");
+            Raise("StateLabel");
+        }
+    }
+
+    public string RunState { get { return _runState; } }
+    public string RunKind { get { return _runKind; } }
+
+    public void SetRunState(string state, string kind)
+    {
+        string nextState = state ?? "";
+        string nextKind = kind ?? "";
+        if (_runState == nextState && _runKind == nextKind) { return; }
+        _runState = nextState;
+        _runKind = nextKind;
+        Raise("RunState");
+        Raise("RunKind");
+        Raise("StateLabel");
+        Raise("StateKind");
+    }
+
+    public string StateLabel
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(_runState)) { return _runState; }
+            if (_installed)
+            {
+                if (!string.IsNullOrEmpty(_installedVersion)) { return "Installed " + _installedVersion; }
+                return "Installed";
+            }
+            return "";
+        }
+    }
+
+    public string StateKind
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(_runKind)) { return _runKind; }
+            if (_installed) { return "installed"; }
+            return "idle";
+        }
+    }
+
+    private void Raise(string name)
+    {
+        var handler = PropertyChanged;
+        if (handler != null) { handler(this, new System.ComponentModel.PropertyChangedEventArgs(name)); }
+    }
+
     public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
 }
 "@
@@ -600,6 +718,15 @@ foreach ($category in $appsData.psobject.properties.name) {
         $item.Wait = $true
         if ($null -ne $app.Wait) { $item.Wait = [bool]$app.Wait }
         $item.SearchBlob = ("$($item.Name) $category $($item.WingetId) $($item.Description) $($item.Type)").ToLowerInvariant()
+
+        # Optional target version for update detection.  Detect.MinVersion
+        # counts too: it marks the oldest build the catalog entry accepts.
+        $target = $null
+        if ($app.TargetVersion) { $target = ConvertTo-StcVersion ([string]$app.TargetVersion) }
+        if (-not $target -and $app.Detect -and $app.Detect.MinVersion) {
+            $target = ConvertTo-StcVersion ([string]$app.Detect.MinVersion)
+        }
+        $script:AppTargetVersions[$key] = $target
 
         [void]$script:AppItems.Add($item)
         $script:AppRecords[$key] = $app
@@ -688,6 +815,19 @@ Write-StcTrace 'ui.json' "apps=$($script:AppItems.Count) tweaks=$(@($tweaksData)
 
 $script:DetailHomepage = ''
 
+function Update-SearchUi {
+    if (-not $txtAppSearch) { return }
+    $hasText = (-not [string]::IsNullOrEmpty($txtAppSearch.Text))
+    if ($lblSearchHint) {
+        if ($hasText) { $lblSearchHint.Visibility = [System.Windows.Visibility]::Collapsed }
+        else { $lblSearchHint.Visibility = [System.Windows.Visibility]::Visible }
+    }
+    if ($btnSearchClear) {
+        if ($hasText) { $btnSearchClear.Visibility = [System.Windows.Visibility]::Visible }
+        else { $btnSearchClear.Visibility = [System.Windows.Visibility]::Collapsed }
+    }
+}
+
 function Update-AppList {
     $selectedCategory = [string]$lstAppCategories.SelectedItem
     $category = 'All'
@@ -696,14 +836,18 @@ function Update-AppList {
     }
     if ($category -eq 'All apps') { $category = 'All' }
     $selectedOnly = ($category -eq 'Selected')
+    $installedOnly = ($category -eq 'Installed')
 
     $term = ([string]$txtAppSearch.Text).Trim().ToLowerInvariant()
     $terms = @($term -split '\s+' | Where-Object { $_ })
 
     $filtered = New-Object System.Collections.ArrayList
+    $installedShown = 0
     foreach ($item in $script:AppItems) {
         if ($selectedOnly) {
             if (-not $item.Selected) { continue }
+        } elseif ($installedOnly) {
+            if (-not $item.Installed) { continue }
         } elseif ($category -ne 'All' -and $item.Category -ne $category) {
             continue
         }
@@ -711,16 +855,44 @@ function Update-AppList {
         foreach ($word in $terms) {
             if (-not $item.SearchBlob.Contains($word)) { $match = $false; break }
         }
-        if ($match) { [void]$filtered.Add($item) }
+        if ($match) {
+            [void]$filtered.Add($item)
+            if ($item.Installed) { $installedShown++ }
+        }
     }
 
+    $previousSelection = $lstApps.SelectedItem
     $lstApps.ItemsSource = $filtered.ToArray()
+    if ($previousSelection -and $filtered.Contains($previousSelection)) {
+        $lstApps.SelectedItem = $previousSelection
+    }
+    Update-SearchUi
+    if ($pnlEmptyApps) {
+        if ($filtered.Count -eq 0) {
+            $pnlEmptyApps.Visibility = [System.Windows.Visibility]::Visible
+        } else {
+            $pnlEmptyApps.Visibility = [System.Windows.Visibility]::Collapsed
+        }
+    }
     if ($selectedOnly) {
         $lblAppCount.Text = "{0} selected of {1} apps" -f $filtered.Count, $script:AppItems.Count
+    } elseif ($installedOnly) {
+        $lblAppCount.Text = "{0} installed of {1} apps" -f $filtered.Count, $script:AppItems.Count
     } else {
-        $lblAppCount.Text = "{0} of {1} apps" -f $filtered.Count, $script:AppItems.Count
+        $lblAppCount.Text = "{0} of {1} apps, {2} installed" -f $filtered.Count, $script:AppItems.Count, $installedShown
     }
     Update-AppSelectionSummary
+}
+
+function Get-StcAppActionKind {
+    param([object]$Item)
+    if (-not $Item) { return 'install' }
+    if (-not $Item.Installed) { return 'install' }
+    $target = $script:AppTargetVersions[$Item.Key]
+    if (-not $target) { return 'skip' }
+    $actual = ConvertTo-StcVersion ([string]$Item.InstalledVersion)
+    if ($actual -and $actual -lt $target) { return 'update' }
+    return 'skip'
 }
 
 function Show-AppDetails {
@@ -728,16 +900,37 @@ function Show-AppDetails {
     if (-not $item) {
         $lblDetailName.Text = "Select an app"
         $lblDetailMeta.Text = ""
+        $lblDetailState.Text = ""
         $lblDetailDescription.Text = ""
         $lblDetailSource.Text = ""
         $lblDetailHomepage.Text = ""
         $btnAppHomepage.Visibility = "Collapsed"
+        if ($btnDetailSelect) { $btnDetailSelect.Visibility = "Collapsed" }
         $script:DetailHomepage = ''
         return
     }
 
     $lblDetailName.Text = $item.Name
     $lblDetailMeta.Text = "$($item.Category)  |  $($item.SourceLabel)  |  $($item.StatusLabel)"
+
+    $target = $script:AppTargetVersions[$item.Key]
+    $action = Get-StcAppActionKind -Item $item
+    if ($item.RunState) {
+        $stateText = $item.RunState
+    } elseif ($item.Installed) {
+        $versionText = ''
+        if ($item.InstalledVersion) { $versionText = " $($item.InstalledVersion)" }
+        if ($action -eq 'update') {
+            $stateText = "Installed$versionText - will update to $target"
+        } elseif ($target) {
+            $stateText = "Installed$versionText - up to date"
+        } else {
+            $stateText = "Installed$versionText"
+        }
+    } else {
+        $stateText = "Not installed - will be installed"
+    }
+    if ($lblDetailState) { $lblDetailState.Text = $stateText }
     $lblDetailDescription.Text = $item.Description
 
     if ($item.Cache) {
@@ -746,6 +939,15 @@ function Show-AppDetails {
         $lblDetailSource.Text = "Source: winget ($($item.WingetId))"
     } else {
         $lblDetailSource.Text = "Source: vendor download"
+    }
+
+    if ($btnDetailSelect) {
+        $btnDetailSelect.Visibility = "Visible"
+        if ($item.Selected) {
+            $btnDetailSelect.Content = "Remove from Queue"
+        } else {
+            $btnDetailSelect.Content = "Add to Queue"
+        }
     }
 
     $script:DetailHomepage = $item.Homepage
@@ -777,8 +979,10 @@ function Update-CategoryFilters {
     if (-not $currentKey) { $currentKey = 'All apps' }
 
     $selectedCount = Get-SelectedAppCount
+    $installedCount = @($script:AppItems | Where-Object { $_.Installed }).Count
     $items = New-Object System.Collections.ArrayList
     [void]$items.Add("Selected ($selectedCount)")
+    [void]$items.Add("Installed ($installedCount)")
     [void]$items.Add("All apps ($($script:AppItems.Count))")
     foreach ($category in $script:AppCategoryCounts.Keys) {
         [void]$items.Add("$category ($($script:AppCategoryCounts[$category]))")
@@ -802,13 +1006,43 @@ function Update-CategoryFilters {
     }
 }
 
+function Update-InstallButton {
+    if (-not $btnInstall) { return }
+    if ($script:UiBusy) {
+        $btnInstall.IsEnabled = $false
+        $btnInstall.Content = 'Installing...'
+        return
+    }
+    $count = 0
+    $updates = 0
+    foreach ($item in $script:AppItems) {
+        if (-not $item.Selected) { continue }
+        $count++
+        if ((Get-StcAppActionKind -Item $item) -eq 'update') { $updates++ }
+    }
+    if ($count -eq 0) {
+        $btnInstall.IsEnabled = $false
+        $btnInstall.Content = 'Install Selected Apps'
+    } elseif ($updates -gt 0) {
+        $btnInstall.IsEnabled = $true
+        $btnInstall.Content = "Install $count App(s) ($updates update)"
+    } else {
+        $btnInstall.IsEnabled = $true
+        $btnInstall.Content = "Install $count App(s)"
+    }
+}
+
 function Update-AppSelectionSummary {
     $count = Get-SelectedAppCount
+    $installedCount = @($script:AppItems | Where-Object { $_.Selected -and $_.Installed }).Count
     if ($count -eq 0) {
         $lblSelection.Text = "No apps selected"
+    } elseif ($installedCount -gt 0) {
+        $lblSelection.Text = "$count app(s) selected, $installedCount already installed"
     } else {
         $lblSelection.Text = "$count app(s) selected"
     }
+    Update-InstallButton
 }
 
 function Refresh-SelectionUi {
@@ -818,6 +1052,7 @@ function Refresh-SelectionUi {
     if ((Get-SelectedCategoryKey) -eq 'Selected') {
         Update-AppList
     }
+    if ($lstApps.SelectedItem) { Show-AppDetails }
 }
 
 function Queue-SelectionRefresh {
@@ -839,6 +1074,7 @@ function Clear-AppSelection {
     Update-AppSelectionSummary
     Update-CategoryFilters
     if ((Get-SelectedCategoryKey) -eq 'Selected') { Update-AppList }
+    if ($lstApps.SelectedItem) { Show-AppDetails }
 }
 
 function Apply-Preset {
@@ -875,6 +1111,7 @@ function Apply-Preset {
     Update-AppSelectionSummary
     Update-CategoryFilters -SelectKey 'Selected'
     Update-AppList
+    if ($lstApps.SelectedItem) { Show-AppDetails }
     Write-Log "Applied preset '$label' ($count apps selected)." "INFO"
 }
 
@@ -889,7 +1126,7 @@ foreach ($item in $script:AppItems) {
     $item.add_PropertyChanged($selectionChangedHandler)
 }
 
-$txtAppSearch.Add_TextChanged({ Update-AppList })
+$txtAppSearch.Add_TextChanged({ Update-SearchUi; Update-AppList })
 $lstAppCategories.Add_SelectionChanged({
     if ($script:UpdatingCategoryFilters) { return }
     Update-AppList
@@ -905,10 +1142,173 @@ $btnAppHomepage.Add_Click({
         try { Start-Process $script:DetailHomepage } catch { Write-Log "Could not open $($script:DetailHomepage): $_" "ERROR" }
     }
 })
+if ($btnDetailSelect) {
+    $btnDetailSelect.Add_Click({
+        $item = $lstApps.SelectedItem
+        if (-not $item) { return }
+        $item.Selected = -not $item.Selected
+        Show-AppDetails
+    })
+}
+if ($btnSearchClear) {
+    $btnSearchClear.Add_Click({
+        $txtAppSearch.Text = ''
+        [void]$txtAppSearch.Focus()
+    })
+}
+if ($btnEmptyReset) {
+    $btnEmptyReset.Add_Click({
+        if ($txtAppSearch.Text) { $txtAppSearch.Text = '' }
+        Update-CategoryFilters -SelectKey 'All apps'
+        Update-AppList
+    })
+}
+if ($btnLogToggle) {
+    $btnLogToggle.Add_Click({ Set-StcLogExpanded -Expanded (-not $script:LogExpanded) })
+}
+$window.Add_KeyDown({
+    param($sender, $e)
+    $ctrl = ([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Control) -ne 0
+    if ($ctrl -and $e.Key -eq [System.Windows.Input.Key]::F) {
+        if ($txtAppSearch) {
+            [void]$txtAppSearch.Focus()
+            $txtAppSearch.SelectAll()
+            $e.Handled = $true
+        }
+    } elseif ($ctrl -and $e.Key -eq [System.Windows.Input.Key]::L) {
+        Set-StcLogExpanded -Expanded (-not $script:LogExpanded)
+        $e.Handled = $true
+    } elseif ($e.Key -eq [System.Windows.Input.Key]::Escape) {
+        if ($txtAppSearch -and $txtAppSearch.IsKeyboardFocused -and $txtAppSearch.Text) {
+            $txtAppSearch.Text = ''
+            $e.Handled = $true
+        }
+    }
+})
 
 Update-CategoryFilters -SelectKey 'All apps'
 Update-AppList
 Write-StcTrace 'ui.list' "items=$($script:AppItems.Count)"
+
+# Installed-app detection runs in the background; the UI timer copies the
+# plain results into the row model once it finishes.
+function Start-AppDetectionJob {
+    $appsPayload = New-Object System.Collections.ArrayList
+    foreach ($item in $script:AppItems) {
+        $record = $script:AppRecords[$item.Key]
+        if (-not $record) { continue }
+        $detect = $null
+        if ($record.Detect) { $detect = $record.Detect }
+        [void]$appsPayload.Add([pscustomobject]@{ Key = $item.Key; Name = $item.Name; Detect = $detect })
+    }
+    if ($appsPayload.Count -eq 0) { return }
+
+    $sync = [hashtable]::Synchronized(@{
+        Apps               = $appsPayload.ToArray()
+        InstallCommonPath  = $script:InstallCommonPath
+        Results            = [hashtable]::Synchronized(@{})
+        Done               = $false
+    })
+
+    $runspace = [runspacefactory]::CreateRunspace()
+    $runspace.ApartmentState = "MTA"
+    $runspace.ThreadOptions = "ReuseThread"
+    $runspace.Open()
+    $runspace.SessionStateProxy.SetVariable("sync", $sync)
+
+    $ps = [powershell]::Create()
+    $ps.Runspace = $runspace
+    [void]$ps.AddScript({
+        $ProgressPreference = 'SilentlyContinue'
+        try { . $sync.InstallCommonPath } catch { }
+
+        $index = Get-StcUninstallIndex
+        foreach ($app in $sync.Apps) {
+            $snap = Get-StcInstalledSnapshot -App $app -UninstallIndex $index
+            $sync.Results[[string]$app.Key] = @{ Installed = [bool]$snap.Installed; Version = [string]$snap.Version }
+        }
+        $sync.Done = $true
+    })
+
+    $handle = $ps.BeginInvoke()
+    $script:DetectJob = @{
+        PS       = $ps
+        Runspace = $runspace
+        Handle   = $handle
+        Sync     = $sync
+        Started  = [DateTime]::UtcNow
+    }
+}
+
+function Update-AppDetectionJob {
+    $job = $script:DetectJob
+    if (-not $job) { return }
+    if (-not $job.Handle.IsCompleted) {
+        $elapsed = ([DateTime]::UtcNow - $job.Started).TotalSeconds
+        if ($elapsed -ge 120) {
+            Write-Log "Installed-app detection timed out; continuing without it." "WARN"
+            try { $job.PS.Dispose() } catch { }
+            try { $job.Runspace.Dispose() } catch { }
+            $script:DetectJob = $null
+        }
+        return
+    }
+    try { [void]$job.PS.EndInvoke($job.Handle) } catch {
+        Write-Log "Installed-app detection failed: $_" "WARN"
+    }
+    try { $job.PS.Dispose() } catch { }
+    try { $job.Runspace.Dispose() } catch { }
+    $script:DetectJob = $null
+
+    $changed = $false
+    foreach ($key in @($job.Sync.Results.Keys)) {
+        $item = $script:AppItemByKey[$key]
+        if (-not $item) { continue }
+        $info = $job.Sync.Results[$key]
+        $wasInstalled = $item.Installed
+        $item.Installed = [bool]$info.Installed
+        if ($info.Version) { $item.InstalledVersion = [string]$info.Version }
+        if ($item.Installed -ne $wasInstalled -or $info.Version) { $changed = $true }
+    }
+    if ($changed) {
+        Update-CategoryFilters
+        Update-AppList
+        Update-AppSelectionSummary
+        if ($lstApps.SelectedItem) { Show-AppDetails }
+        Write-Log ("Installed-app detection finished: {0} application(s) found." -f (@($script:AppItems | Where-Object { $_.Installed }).Count)) "INFO"
+    }
+}
+
+function Update-InstallRowState {
+    $sync = $script:InstallSync
+    if (-not $sync) { return }
+    $rowState = $sync.RowState
+    if (-not $rowState) { return }
+    $changed = $false
+    foreach ($key in @($rowState.Keys)) {
+        $item = $script:AppItemByKey[$key]
+        if (-not $item) { continue }
+        $state = $rowState[$key]
+        $label = [string]$state.Label
+        $kind = [string]$state.Kind
+        if ($item.RunState -ne $label -or $item.RunKind -ne $kind) {
+            if ($kind -eq 'installed' -or $kind -eq 'done') {
+                if (-not $item.Installed) { $item.Installed = $true }
+            }
+            $item.SetRunState($label, $kind)
+            $changed = $true
+        }
+    }
+    if ($changed) {
+        if ($lstApps.SelectedItem) { Show-AppDetails }
+        Update-InstallButton
+    }
+}
+
+$window.Add_Loaded({
+    Update-AppNotices
+    Start-AppDetectionJob
+})
 
 # Tweaks are built on the first visit to the Windows Tweaks tab.  Creating 47
 # WPF elements during startup delayed the first paint for a tab the user may
@@ -1109,7 +1509,7 @@ function Start-InstallJob {
     }
 
     $script:UiBusy = $true
-    $btnInstall.IsEnabled = $false
+    Update-InstallButton
     $btnApplyTweaks.IsEnabled = $false
     $window.Title = "STC WinUtil - Installing..."
     if ($lblHeaderStatus) { $lblHeaderStatus.Text = "WORKING" }
@@ -1131,6 +1531,7 @@ function Start-InstallJob {
         InstallCommonPath  = $script:InstallCommonPath
         ProgressState      = $script:ProgressState
         InstalledNames     = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList))
+        RowState           = [hashtable]::Synchronized(@{})
         Done               = $false
     })
 
@@ -1161,9 +1562,16 @@ function Start-InstallJob {
             $sync.ProgressState.Indeterminate = $Indeterminate
         }
 
+        function Set-RowState {
+            param([string]$Key, [string]$Label, [string]$Kind)
+            if (-not $Key) { return }
+            $sync.RowState[$Key] = @{ Label = $Label; Kind = $Kind }
+        }
+
         # Suppress the console progress bar: it makes Invoke-WebRequest dramatically slower.
         $ProgressPreference = 'SilentlyContinue'
         . $sync.InstallCommonPath
+        $uninstallIndex = Get-StcUninstallIndex
 
         $logAction = { param($Message, $Level) BgLog $Message $Level }
 
@@ -1184,16 +1592,33 @@ function Start-InstallJob {
             $ok = $false
             Set-BgProgress -Percent 0 -Text "Preparing $($app.Name)..." -Detail $position
 
-            # Skip the download entirely when detection already proves the app
-            # is present.  This matters for multi-gigabyte ISOs.
-            if ($app.Cache -and $app.Detect) {
-                try { $pre = Get-AppInstallState -App $app } catch { $pre = $null }
-                if ($pre -and $pre.Installed) {
-                    $version = if ($pre.Version) { " $($pre.Version)" } else { '' }
-                    BgLog "$($app.Name)$version is already installed; skipping." "SUCCESS"
+            # Three states: not installed (install), installed at or above the
+            # target or target unknown (skip), installed older (update).
+            $snapshot = Get-StcInstalledSnapshot -App $app -UninstallIndex $uninstallIndex
+            $isInstalled = [bool]$snapshot.Installed
+            $installedVersion = [string]$snapshot.Version
+
+            $updating = $false
+            if ($isInstalled) {
+                $target = $null
+                if ($app.TargetVersion) { $target = ConvertTo-StcVersion ([string]$app.TargetVersion) }
+                $actual = ConvertTo-StcVersion $installedVersion
+                if ($target -and $actual -and $actual -lt $target) {
+                    $updating = $true
+                    $oldText = $installedVersion
+                    if (-not $oldText) { $oldText = 'older' }
+                    BgLog "Updating $($app.Name) ($oldText -> $target)." "INSTALL"
+                    Set-RowState ([string]$app.Key) "Updating..." 'busy'
+                } else {
+                    $versionText = ''
+                    if ($installedVersion) { $versionText = " $installedVersion" }
+                    BgLog "$($app.Name)$versionText is already installed; skipping." "SUCCESS"
+                    Set-RowState ([string]$app.Key) ("Installed" + $versionText) 'installed'
                     $skipped++
                     continue
                 }
+            } else {
+                Set-RowState ([string]$app.Key) "Preparing" 'busy'
             }
 
             # Refuse to pull a multi-gigabyte ISO when a different product
@@ -1221,6 +1646,7 @@ function Start-InstallJob {
                     $downloadPath = Join-Path $env:TEMP $app.File
                     BgLog "Downloading $($app.Name) from the local repository..." "DOWNLOAD"
                     Set-BgProgress -Percent 0 -Text "Downloading $($app.Name)..." -Detail $position
+                    Set-RowState ([string]$app.Key) "Downloading" 'busy'
 
                     $progressAction = {
                         param($Percent, $Received, $TotalBytes)
@@ -1230,11 +1656,13 @@ function Start-InstallJob {
                             $sync.ProgressState.Percent = 0
                             $sync.ProgressState.Text = "Downloading $($app.Name)..."
                             $sync.ProgressState.Detail = $mb
+                            Set-RowState ([string]$app.Key) "Downloading" 'busy'
                         } else {
                             $sync.ProgressState.Indeterminate = $false
                             $sync.ProgressState.Percent = $Percent
                             $sync.ProgressState.Text = "Downloading $($app.Name) - $Percent%"
                             $sync.ProgressState.Detail = $mb
+                            Set-RowState ([string]$app.Key) "Downloading $Percent%" 'busy'
                         }
                     }
 
@@ -1259,9 +1687,13 @@ function Start-InstallJob {
                     $sync.ProgressState.Indeterminate = $true
                     $sync.ProgressState.Text = "Installing $($app.Name)..."
                     $sync.ProgressState.Detail = $position
+                    if ($updating) { Set-RowState ([string]$app.Key) "Updating" 'busy' }
+                    else { Set-RowState ([string]$app.Key) "Installing" 'busy' }
 
-                    $result = Invoke-AppInstaller -App $app -InstallerPath $downloadPath -Log $logAction
+                    $result = Invoke-AppInstaller -App $app -InstallerPath $downloadPath -Log $logAction -Force:$updating
                     if ($result.Skipped) { $skipped++ } else { $installed++ }
+                    if ($result.Skipped) { Set-RowState ([string]$app.Key) "Installed" 'installed' }
+                    else { Set-RowState ([string]$app.Key) "Installed" 'done' }
                     $note = [string]$app.Name
                     if ($result.Skipped) { $note += ' (already present)' }
                     if (-not $sync.InstalledNames.Contains($note)) { [void]$sync.InstalledNames.Add($note) }
@@ -1275,8 +1707,12 @@ function Start-InstallJob {
             if (-not $ok -and $wingetPath -and $app.WingetId) {
                 try {
                     Set-BgProgress -Percent 100 -Text "Installing $($app.Name) via winget..." -Detail $position -Indeterminate $true
-                    $result = Invoke-AppInstaller -App $app -Log $logAction -Winget
+                    if ($updating) { Set-RowState ([string]$app.Key) "Updating" 'busy' }
+                    else { Set-RowState ([string]$app.Key) "Installing" 'busy' }
+                    $result = Invoke-AppInstaller -App $app -Log $logAction -Winget -Force:$updating
                     if ($result.Skipped) { $skipped++ } else { $installed++ }
+                    if ($result.Skipped) { Set-RowState ([string]$app.Key) "Installed" 'installed' }
+                    else { Set-RowState ([string]$app.Key) "Installed" 'done' }
                     $note = [string]$app.Name
                     if ($result.Skipped) { $note += ' (already present)' }
                     if (-not $sync.InstalledNames.Contains($note)) { [void]$sync.InstalledNames.Add($note) }
@@ -1299,6 +1735,7 @@ function Start-InstallJob {
                 $failed++
                 BgLog "No local installer, winget id or vendor page for $($app.Name)." "ERROR"
             }
+            if (-not $ok) { Set-RowState ([string]$app.Key) "Failed" 'failed' }
         }
 
         $sync.Done = $true
@@ -1327,19 +1764,25 @@ $btnInstall.Add_Click({
         $app = $script:AppRecords[$item.Key]
         if (-not $app) { continue }
 
+        $targetText = ''
+        $targetVersion = $script:AppTargetVersions[$item.Key]
+        if ($targetVersion) { $targetText = $targetVersion.ToString() }
         [void]$queue.Add(@{
-            Name           = $item.Name
-            File           = $item.File
-            Args           = $item.Args
-            Type           = $item.Type
-            IsoEntry       = $app.IsoEntry
-            Wait           = $item.Wait
-            Category       = $item.Category
-            Detect         = $app.Detect
-            StopProcesses  = $app.StopProcesses
-            Cache          = $item.Cache
-            WingetId       = $item.WingetId
-            Homepage       = $item.Homepage
+            Key              = $item.Key
+            Name             = $item.Name
+            File             = $item.File
+            Args             = $item.Args
+            Type             = $item.Type
+            IsoEntry         = $app.IsoEntry
+            Wait             = $item.Wait
+            Category         = $item.Category
+            Detect           = $app.Detect
+            Conflict         = $app.Conflict
+            StopProcesses    = $app.StopProcesses
+            Cache            = $item.Cache
+            WingetId         = $item.WingetId
+            Homepage         = $item.Homepage
+            TargetVersion    = $targetText
         })
     }
 
@@ -3564,6 +4007,25 @@ function Start-StcMasActivation {
 
 if (-not (Test-TweakAdmin)) {
     Write-Log "Not running as administrator. Tweaks marked 'Requires admin' will fail until the app is elevated." "WARN"
+}
+
+function Update-AppNotices {
+    $messages = New-Object System.Collections.ArrayList
+    if (-not (Test-StcAdmin)) {
+        [void]$messages.Add("Not running as administrator: some installers will show a UAC prompt or fail.")
+    }
+    $wingetPath = $null
+    try { $wingetPath = Resolve-StcWinget } catch { $wingetPath = $null }
+    if (-not $wingetPath) {
+        [void]$messages.Add("winget is not available on this PC: catalog-only apps will fall back to vendor pages.")
+    }
+    if (-not $pnlNotice -or -not $lblNotice) { return }
+    if ($messages.Count -eq 0) {
+        $pnlNotice.Visibility = [System.Windows.Visibility]::Collapsed
+        return
+    }
+    $lblNotice.Text = ($messages -join ' ')
+    $pnlNotice.Visibility = [System.Windows.Visibility]::Visible
 }
 
 Write-Log ("Environment: OS={0} build={1} PS={2} BaseUrl={3} SmbHost={4} SmbHostAlt={5}" -f `
